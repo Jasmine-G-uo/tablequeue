@@ -15,9 +15,10 @@ describe("serviceDayFor", () => {
     expect(serviceDayFor(instant, "UTC")).toBe("2026-11-20");
     expect(serviceDayFor(instant, LA)).toBe("2026-11-20"); // 08:00 PST
   });
-  it.todo(
-    "**UTC vs local date:** An instant that is already the next day in UTC but still the same day in `America/Los_Angeles` gets the local date.",
-  );
+  it("**UTC vs local date:** An instant that is already the next day in UTC but still the same day in `America/Los_Angeles` gets the local date.", () => {
+    // 03:00 UTC on the 21st is 19:00 PST on the 20th.
+    expect(serviceDayFor(new Date("2026-11-21T03:00:00Z"), LA)).toBe("2026-11-20");
+  });
   it.todo(
     "**DST change:** On a daylight-saving change day (spring forward and fall back), times just before and after the change map to the correct local date.",
   );
