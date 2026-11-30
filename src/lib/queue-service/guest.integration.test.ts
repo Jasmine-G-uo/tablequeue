@@ -184,9 +184,29 @@ describe("guest queue service (PostgreSQL)", () => {
       expect(await counterFor(DAY)).toBe(8);
     });
   });
-  it.todo(
-    "**Join again:** A guest whose last entry was `skipped` can join again and gets a new queue number (the test inserts the skipped entry directly).",
-  );
+  describe("**Join again:** A guest whose last entry was `skipped` can join again and gets a new queue number (the test inserts the skipped entry directly).", () => {
+    it("gives a guest whose entry number 4 was skipped today a new waiting entry, number 5", async () => {
+      const guestId = await insertGuest(pool);
+      // insertEntry also raises the day's counter to 4, as a real join would have.
+      const skipped = await insertEntry(pool, {
+        guestId,
+        serviceDay: DAY,
+        number: 4,
+        status: "skipped",
+      });
+
+      const result = await joinQueue(pool, { guestId, partySize: 3, now: T2, serviceDay: DAY });
+
+      expect(result).toMatchObject({
+        ok: true,
+        value: { guestId, status: "waiting", number: 5, partySize: 3, joinedAt: T2 },
+      });
+      expect(await loadQueue(pool, RESTAURANT_ID, DAY)).toEqual([
+        skipped,
+        result.ok && result.value,
+      ]);
+    });
+  });
   it.todo(
     "**Cancel:** A guest can cancel their own active entry while it is `waiting` or `called`; it becomes `cancelled`, and if it was `waiting` every waiting entry behind it has one fewer party ahead.",
   );
