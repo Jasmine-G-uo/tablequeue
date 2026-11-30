@@ -94,6 +94,7 @@ describe("guest queue service (PostgreSQL)", () => {
       expect(await counterFor(DAY)).toBeUndefined();
     });
   });
+
   describe("**Already in queue:** A guest who already has an active entry cannot join (`already_in_queue`) and is shown their existing entry.", () => {
     it.each(["waiting", "called"] as const)(
       "refuses a guest whose entry is %s today and returns that entry",
@@ -117,6 +118,7 @@ describe("guest queue service (PostgreSQL)", () => {
       expect(result).toMatchObject({ ok: true, value: { serviceDay: DAY, number: 1 } });
     });
   });
+
   describe("**Double join:** Two join requests sent at the same moment by the same guest create exactly one entry; the other gets `already_in_queue`, never a server error.", () => {
     /** One ok and one already_in_queue carrying the winner's entry; exactly one row. */
     async function expectOneWinner(results: PromiseSettledResult<unknown>[]) {
@@ -222,6 +224,7 @@ describe("guest queue service (PostgreSQL)", () => {
       expect(await counterFor(DAY)).toBe(1);
     });
   });
+
   describe("**Different numbers:** Join requests sent at the same moment by different guests always get different queue numbers.", () => {
     it("gives eight guests joining at once on a fresh day the numbers 1 to 8", async () => {
       // No counter row yet, so even the first join of the day races (plan §2.3).
@@ -238,6 +241,7 @@ describe("guest queue service (PostgreSQL)", () => {
       expect(await counterFor(DAY)).toBe(8);
     });
   });
+
   describe("**Join again:** A guest whose last entry was `skipped` can join again and gets a new queue number (the test inserts the skipped entry directly).", () => {
     it("gives a guest whose entry number 4 was skipped today a new waiting entry, number 5", async () => {
       const guestId = await insertGuest(pool);
