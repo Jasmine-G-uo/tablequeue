@@ -4,6 +4,7 @@ import { createTestPool, truncate } from "../../../test/db";
 const pool = createTestPool();
 
 const RESTAURANT = "00000000-0000-4000-8000-000000000001";
+const OTHER_RESTAURANT = "00000000-0000-4000-8000-000000000002";
 const DAY = "2026-11-20";
 const NOW = new Date("2026-11-20T18:00:00Z");
 
@@ -107,9 +108,20 @@ describe("queue schema (PostgreSQL)", () => {
       constraint: "queue_counters_pkey",
     });
   });
-  it.todo(
-    "**Unique number:** A second entry with the same restaurant, service day, and number is rejected by the database.",
-  );
+  it("**Unique number:** A second entry with the same restaurant, service day, and number is rejected by the database.", async () => {
+    await insertEntry({ guestId: await createGuest(), number: 1 });
+
+    await expect(insertEntry({ guestId: await createGuest(), number: 1 })).rejects.toMatchObject({
+      code: "23505",
+      constraint: "queue_entries_number_key",
+    });
+
+    // Controls: the same number on another day or at another restaurant is fine.
+    await insertEntry({ guestId: await createGuest(), number: 1, serviceDay: "2026-11-21" });
+    await insertEntry({ guestId: await createGuest(), number: 1, restaurantId: OTHER_RESTAURANT });
+    const { rows } = await pool.query("SELECT count(*)::int AS n FROM queue_entries");
+    expect(rows[0].n).toBe(3);
+  });
   it.todo(
     "**One active entry:** A second `waiting` or `called` entry for the same guest, restaurant, and service day is rejected by the database, while a new entry after a final one is allowed.",
   );
