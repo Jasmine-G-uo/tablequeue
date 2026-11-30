@@ -92,3 +92,171 @@ the build phase.
 | 06  | `/tdd-issue ` typed: the `<issue-number>` hint                                             |
 | 07  | `git worktree list`: `feature/14-guest-queue` and `chore/12-tdd-skill-v2` at the same time |
 | 08  | An interactive read-only MCP query of `pg_indexes`, showing the partial index's `WHERE`    |
+
+## Plan
+
+### Decisions
+
+| Topic                | Choice                                                                                                                                                                                          | Why                                                                                                                                                                                        |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| When v2 is written   | After task 2's run ends and its notes are final. The plan, screenshots, MCP write-up, and task-1 excerpts come first                                                                            | The criterion says v2 is based on tasks 1 **and** 2; task 2 may add notes that change the groups below                                                                                     |
+| v1 text              | `v1.md` is a byte-for-byte copy of v1 `SKILL.md` (frontmatter included), committed **before** `SKILL.md` changes                                                                                | "Keeps the v1 text"; committing the copy first makes `git diff` of the next commit show exactly what v2 changed. Only `SKILL.md` registers a skill, so `v1.md` adds no second `/tdd-issue` |
+| What v2 changes      | Only what the notes show went wrong or was improvised; each change cites a note. Groups A, B, C, D, E, F, G, H, I, J adopted (in part); see the table below                                     | A v2 that answers observed problems, not imagined ones, is what HW5 asks ("what changed and why")                                                                                          |
+| Stop point           | Unchanged: no GitHub change until the human says so                                                                                                                                             | It worked in task 1 (one correct stop, nothing pushed), and the issue asks the retrospective to explain the choice                                                                         |
+| Size                 | `SKILL.md` stays under ~200 lines. If the first-run-pass and database procedures push it past that, they move to `first-run-pass.md` / `database.md` in the skill folder, named from `SKILL.md` | v1 was 143 lines; supporting files load only when a step needs them                                                                                                                        |
+| Permissions          | No change to `.claude/settings.json` in this PR. v2 works inside the existing allow rules (`git checkout -- <file>`, `vitest --repeats`), and lists the headless flags instead                  | The skill forbids editing the settings, and widening permissions (for example `docker exec … psql`) is a team decision, not a skill change. Raised as an open question                     |
+| Evidence in the repo | CHANGELOG links point to files in the repo (curated notes and excerpts in `docs/hw5/`) and to commit SHAs on GitHub, never to the evidence folder outside the repo                              | Reviewers and graders can only open what is pushed                                                                                                                                         |
+| `mcp.md`             | Two small additions: every new worktree asks for approval again (Esc rejects), and `search_objects` does not show a partial index's `WHERE` (use `pg_indexes`)                                  | Both were hit in practice; they belong to the MCP guide, not the skill                                                                                                                     |
+
+### From notes to v2 changes
+
+| Group                         | v2 change                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | Decision                                                                                                                                                                                 |
+| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A. Preconditions, environment | (1) Wrong branch name from a worktree tool: create `<type>/<n>-<slug>` from `HEAD` with `git switch -c`, report it, never rename or delete the other branch. (2) Only `package-lock.json` changed: `git checkout -- package-lock.json`, then `npx npm@11.19.1 ci`; never a bare `npm install`. (3) Database check that works from any worktree: `docker ps` shows the container publishing 5433. (4) Database config: `.env.local` exists **or** the human passes the public local `TEST_DATABASE_URL` / `DATABASE_URL` inline as in `mcp.md`. (5) A check that cannot start is a stop, not a pass. (6) The plan has its `docs(explore)` and `docs(plan)` commits and names, per criterion, the test file(s), unit or integration, and the expected red reason | Adopt all. (1) and (2) happened in both tasks, (2) four times                                                                                                                            |
+| B. Scope                      | (1) The issue's Delivery notes are constraints on how the criteria are met. (2) Supporting code no criterion names is allowed when the plan names it: it goes with the first criterion that needs it, or in its own `chore(<scope>)` commit. (3) Exporting what the issue's Goal says later issues build on is not added behavior. (4) Report every change the plan did not name. (5) A criterion that is not in the issue gets no todo: stop until the owner adds it to the issue                                                                                                                                                                                                                                                                             | Adopt all                                                                                                                                                                                |
+| C. Test files and todos       | (1) A criterion spread over several files: its `it.todo` goes in the first file the plan names; other files use the same text as a `describe` title (what #9 did for criterion 7). (2) Files under `test/` are test files, so helpers may change in a red commit. (3) Component tests need `// @vitest-environment jsdom`. (4) Commit scope = the module of the files the commit changes; the descriptions commit uses the plan's main module                                                                                                                                                                                                                                                                                                                  | Adopt (1)–(4). **Reject** dropping `**` from todo text (T1 12, T2 9): `testing.md` says the criteria go in unchanged, and the cost is cosmetic. The CHANGELOG records the rejection      |
+| D. First-run passes           | A pass the plan predicted is not a stop: run the plan's mutants in the working tree only, restore each with `git checkout -- <file>`, and commit the test as `test(<scope>): pin <behavior>, passes on first run (#n)` with each mutant and its failure in the body. A pass the plan did not predict still stops, as in v1                                                                                                                                                                                                                                                                                                                                                                                                                                     | Adopt. It happened twice in #9 and is predicted three times in #14; #9 needed a resume only because of it                                                                                |
+| E. Database and migrations    | (1) A migration file edited by an earlier green step: reset it in the **test** database only (drop its objects and delete its `schema_migrations` row), say so in the commit body. (2) For database criteria the red body quotes `npm run test:integration`; `npm test` must still pass. (3) "Database checks" become "required when the issue asks for them, otherwise optional"                                                                                                                                                                                                                                                                                                                                                                              | Adopt. (1) ran before four green commits in #9 and came from the plan, not the skill. The reset command needs `docker exec`, which is outside the allow rules (see Permissions)          |
+| F. Self-check and coverage    | (1) A new module under `src/lib/` gets its coverage line in `vitest.config.mts` during its first green step. (2) Green and refactor steps in a module with a threshold also run `npm run test:coverage`. (3) If the branch touches the database or auth, run `npm run test:integration` before every commit                                                                                                                                                                                                                                                                                                                                                                                                                                                    | Adopt. (1) and (2) would have caught #9's dead-code branch inside its cycle instead of after the last criterion                                                                          |
+| G. Docs parts of a criterion  | A criterion that names a document gets a `docs(<scope>)` commit right after its green commit                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | Adopt                                                                                                                                                                                    |
+| H. Tool friction              | One allowed command per Bash call, or `&&` chains of allowed commands filtered only by `tail`/`head`; no loops, `;`, or `$…`; repeat tests with `vitest --repeats`. A "Running headless" note: `--mcp-config .mcp.json`, `--allowedTools` for anything outside the allow rules, `--resume <id>` to continue after a stop                                                                                                                                                                                                                                                                                                                                                                                                                                       | Adopt                                                                                                                                                                                    |
+| I. Partial runs               | An optional last criterion, for example `/tdd-issue 14 6`, stops after criterion 6 with the usual final report (table marked partial)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | Adopt if Claude Code's skill argument syntax supports positional arguments (checked in the bundled docs first); otherwise the plan names the stop criterion and the skill reads it there |
+| J. Evidence                   | The final report says where the run's evidence is: the commits, the plan's table, and, for a headless run, the session log                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | Adopt                                                                                                                                                                                    |
+| K. Dependencies               | The plan settles new dependencies before the run (part of A6); the mid-run stop stays                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | Adopt (wording only)                                                                                                                                                                     |
+
+Task 2 may add notes. Each new note either joins a group above (and its change) or gets a row of
+its own, marked adopt or defer with a reason, before `SKILL.md` is written.
+
+**Deferred to "what to build next" (retrospective):** hooks that enforce rules the skill can only
+state (a `PreToolUse` hook that blocks a bare `npm install`, a `Stop` hook that runs the
+self-check); an allow rule or an `npm run db:reset-test` script for the test-database reset;
+a reviewer sub-agent invoked by the skill after the plan; a second skill for HW evidence
+(curating excerpts and screenshots).
+
+### Files
+
+| File                                       | Change                                                                                                       |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------ |
+| `docs/plans/12-tdd-skill-v2.md`            | This file                                                                                                    |
+| `.claude/skills/tdd-issue/v1.md`           | New: copy of v1 `SKILL.md`                                                                                   |
+| `.claude/skills/tdd-issue/SKILL.md`        | v2 (table above)                                                                                             |
+| `.claude/skills/tdd-issue/CHANGELOG.md`    | New: v1 (what it was built for) and v2 (each change → why → evidence link), plus rejected and deferred items |
+| `.claude/skills/tdd-issue/*.md` (optional) | Only if the size rule moves a procedure out of `SKILL.md`                                                    |
+| `docs/claude/mcp.md`                       | The two additions above                                                                                      |
+| `docs/hw5/…`                               | Structure below                                                                                              |
+
+### `docs/hw5/` structure
+
+| File                                                   | Content                                                                                                                                                                                                                                              |
+| ------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `README.md`                                            | Evidence index in the style of `docs/hw4/README.md`: HW5 Part 1 (skill v1 → v2, two tasks, logs), Part 2 (config, demonstrated workflow, setup docs), Part 3 (retrospective), and P3 parallel development, each linked to files and full-SHA commits |
+| `retrospective.md`                                     | 1–2 pages (about 900–1,100 words), outline below                                                                                                                                                                                                     |
+| `task-1-session.md`                                    | Curated excerpts from the two #9 sessions, with annotations                                                                                                                                                                                          |
+| `task-2-session.md`                                    | Curated excerpts from the #14 run (after it ends)                                                                                                                                                                                                    |
+| `mcp-demonstration.md`                                 | The workflow: setup in brief (links `docs/claude/mcp.md`), the four MCP calls from #9 with trimmed results and what each confirmed, the interactive query, and what MCP cannot do (it looks; the tests prove)                                        |
+| `skill-v1-notes-task-1.md`, `skill-v1-notes-task-2.md` | The notes as written during the tasks (privacy edits only), so the CHANGELOG can link each change to its note                                                                                                                                        |
+| `screenshots/*.png`                                    | 01–08 above (redacted copies), plus a ninth after v2: the `/` menu still showing a single `/tdd-issue`                                                                                                                                               |
+
+**Retrospective outline**
+
+1. **What we built** (short): `/tdd-issue` v1 → v2 and the read-only DBHub MCP server, used on
+   #9 and the first criteria of #14 while v2 was written in a parallel worktree.
+2. **How the skill changed the workflow; which tasks became easier.** Easier: starting an issue
+   (one command instead of re-explaining the TDD rules), consistent red/green commits with quoted
+   failures, the self-check actually run before every commit, and the stop point leaving all
+   work local for review. Measured: #9's nine criteria in two headless sessions (146 turns, about
+   19 minutes). Harder or unchanged: the stop at a predicted first-run pass, permission prompts on
+   compound commands, environment drift before step 0. Why the stop point is stricter than
+   `CLAUDE.md`, and whether that was worth it.
+3. **What the MCP integration enabled that wasn't possible before.** Checking the real schema
+   from inside the agent loop (the host has no `psql`; `docker exec` needed extra permission),
+   read-only by construction; it showed the partial index's `WHERE` clause, which the
+   object-search tool did not. Before, the only check was that the integration tests passed.
+   Limits: it inspects, it does not prove; one shared local database across worktrees.
+4. **v1 → v2 in one table** (the top changes, linking the CHANGELOG).
+5. **What to build next:** the hooks, sub-agent, and skills listed under "Deferred".
+
+**Excerpt selection, task 1** (quotes copied, not reworded; `…` marks a cut; each excerpt has an
+annotation and the resulting commit):
+
+1. The headless start and step 0 (preconditions, the `.env.local` existence check without reading it).
+2. The descriptions commit (`47f9c75`): nine todos in four files.
+3. Criterion 1 red → green (`dc552b6` → `35948df`): the expected failure, no reset on first apply.
+4. Criterion 2 green with the test-database reset (`2945bd8`): the migration-edit problem (E).
+5. Criterion 4 red (`355d54c`): typecheck and the test failing only on the missing module.
+6. The MCP check after criterion 3 (summary here, full in `mcp-demonstration.md`).
+7. The stop at criterion 5: session 1's final message, quoted in full.
+8. The resume: mutants, the denied `git restore` and the hand restore (D, H), the pin commit
+   (`3c92a37`), and the `TZ=UTC` / `TZ=Asia/Tokyo` runs.
+9. Denied compound commands and how the session worked around them (`--repeats`).
+10. The coverage gate finding dead code and the refactor (`6f332b0`).
+11. Session 2's final report table.
+
+Task 2's excerpts are chosen the same way once its run ends: the step-0 result, one full
+criterion cycle, any first-run pass, any stop, and the final (partial) report.
+
+### Privacy
+
+The repository is public. Committed excerpts, notes, and screenshots contain project content
+only:
+
+- No personal names, emails, or account names. The repository slug in GitHub links is kept, as
+  in `docs/hw4/`. Branch prefixes created by the IDE become `<user>/`.
+- Absolute paths become `<repo>` in excerpts (the `docs/hw4/session-log.md` convention) and `~` in
+  screenshots. No `/Users/…` path is committed.
+- Nothing about who did what or how long anyone spent; nothing from planning conversations
+  outside the two tasks.
+- Excerpts are not reworded. One assistant sentence in task 1 is in Chinese; it is quoted as is
+  with an English translation marked as such.
+- Raw logs, raw screenshots, and the capture scripts stay outside the repo.
+- The owner approves the exact list of excerpts before they are committed.
+
+### Verification
+
+1. `npm run lint && npm run format:check && npm run typecheck && npm test` before every commit
+   (Prettier also checks the Markdown). No code changes, so integration tests are not needed.
+2. `v1.md` is identical to v1: `git show dca99e3:.claude/skills/tdd-issue/SKILL.md | diff - .claude/skills/tdd-issue/v1.md` prints nothing.
+3. Every v2 change in the CHANGELOG cites a note or an excerpt, and every adopted row in the
+   table above appears in `SKILL.md` (checked by reading both side by side).
+4. **Comprehension check** (no commits), as in PR 1: one `claude -p` call per question, each
+   starting "Read .claude/skills/tdd-issue/SKILL.md and answer only from it:". Questions: what to
+   do when a predicted criterion passes on its first run; when the only change is
+   `package-lock.json`; when a green step edits a migration that already ran; how to build only
+   criteria 1–6; and what still may fail in a red commit's self-check. Wrong answers mean the
+   wording is fixed before review.
+5. `claude -p "/tdd-issue"` with no argument still asks for the issue number and stops.
+6. Interactive: the `/` menu shows exactly one `/tdd-issue` with `<issue-number>` (screenshot 9).
+7. Privacy scan over `docs/hw5/` and `.claude/skills/`: a case-insensitive `grep` for `/Users/`
+   and for the team's personal and account names (the pattern is kept outside the repo, so the
+   names are not committed here) finds nothing except `github.com/<owner>/tablequeue` links;
+   screenshots are viewed one by one.
+8. Every relative link in `docs/hw5/` and the CHANGELOG resolves to a file in the branch.
+9. The retrospective is 1–2 pages (word count under ~1,100).
+
+### Risks
+
+| Risk                                                                        | Mitigation                                                                                                                  |
+| --------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| Task 2 finishes later than the rest, or changes the picture                 | Everything that does not depend on it is done first; v2 waits for its notes                                                 |
+| v2 grows too long and gets read less carefully                              | Size rule; procedures move to supporting files                                                                              |
+| v2 is checked only by comprehension, not by a third real task before review | The comprehension check targets each new rule; v2's first real use (the next P3 issue) feeds a v3 note list                 |
+| A rule in v2 needs a permission the settings do not grant (test-DB reset)   | Named as a command the human approves, or run with `--allowedTools`; widening the settings is an open question for the team |
+| Excerpts leak a path or name                                                | Privacy rules above, the scan, and the owner's approval                                                                     |
+| Screenshots of `git worktree list` look edited                              | The caption says exactly what the redaction changed; the unredacted capture is kept outside the repo                        |
+
+### Commit sequence
+
+1. `docs(explore): findings for /tdd-issue v2 and HW5 records (#12)`
+2. `docs(plan): plan for /tdd-issue v2 and HW5 records (#12)` (this section)
+3. Plan-review fixes, if any: `docs(plan): address plan review round <k> (#12)`
+4. `docs(hw5): add screenshots and the MCP demonstration (#12)`
+5. `docs(mcp): note per-worktree approval and partial-index lookup (#12)`
+6. `docs(hw5): add task 1 session excerpts and v1 notes (#12)` (after the owner approves the list)
+7. `chore(skill): keep the v1 text of /tdd-issue in v1.md (#12)`
+8. `chore(skill): /tdd-issue v2 from tasks 1 and 2 (#12)`
+9. `docs(skill): changelog for /tdd-issue v1 → v2 (#12)`
+10. `docs(hw5): add task 2 session excerpts and v1 notes (#12)`
+11. `docs(hw5): retrospective and evidence index (#12)`
+12. `docs(plan): record implementation and verification (#12)`
+13. After the reviewer approves: push, open the PR with the template (phase → commit table, AI
+    disclosure), `Closes #12` only if every criterion of the issue is met by then.
