@@ -11,7 +11,8 @@ CREATE TABLE queue_entries (
     CONSTRAINT queue_entries_status_check
     CHECK (status IN ('waiting', 'called', 'seated', 'skipped', 'cancelled')),
   joined_at timestamptz NOT NULL,
-  status_changed_at timestamptz NOT NULL
+  status_changed_at timestamptz NOT NULL,
+  CONSTRAINT queue_entries_number_key UNIQUE (restaurant_id, service_day, number)
 );
 
 CREATE TABLE queue_counters (
