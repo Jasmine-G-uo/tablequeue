@@ -15,6 +15,11 @@ CREATE TABLE queue_entries (
   CONSTRAINT queue_entries_number_key UNIQUE (restaurant_id, service_day, number)
 );
 
+-- A guest holds at most one active (waiting or called) entry per restaurant and service day.
+CREATE UNIQUE INDEX queue_entries_one_active_per_guest
+  ON queue_entries (restaurant_id, guest_id, service_day)
+  WHERE status IN ('waiting', 'called');
+
 CREATE TABLE queue_counters (
   restaurant_id uuid NOT NULL,
   service_day date NOT NULL,
