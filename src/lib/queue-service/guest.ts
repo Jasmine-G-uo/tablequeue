@@ -1,6 +1,6 @@
 import "server-only";
 import { withTransaction, type Database } from "@/lib/db/pool";
-import { validatePartySize, type QueueEntry } from "@/lib/queue/queue";
+import { canJoin, validatePartySize, type QueueEntry } from "@/lib/queue/queue";
 import { QUEUE_ENTRY_COLUMNS } from "./entries";
 import type { ServiceResult } from "./errors";
 import { RESTAURANT_ID } from "./restaurant";
@@ -24,7 +24,17 @@ export async function joinQueue(
 ): Promise<ServiceResult<QueueEntry>> {
   const partySize = validatePartySize(input.partySize);
   if (!partySize.ok) return partySize;
-  const entry = await withTransaction(db, async (tx) => {
+  return withTransaction(db, async (tx): Promise<ServiceResult<QueueEntry>> => {
+    // Fast path: the domain rule on the guest's own entries of the day (PRD §4.1).
+    const own = await tx.query<QueueEntry>(
+      `SELECT ${QUEUE_ENTRY_COLUMNS}
+         FROM queue_entries
+        WHERE restaurant_id = $1 AND guest_id = $2 AND service_day = $3`,
+      [RESTAURANT_ID, input.guestId, input.serviceDay],
+    );
+    const allowed = canJoin(own.rows, input.guestId, input.serviceDay);
+    if (!allowed.ok) return allowed;
+
     const counter = await tx.query<{ last_number: number }>(
       `INSERT INTO queue_counters (restaurant_id, service_day, last_number) VALUES ($1, $2, 1)
        ON CONFLICT (restaurant_id, service_day)
@@ -47,7 +57,6 @@ export async function joinQueue(
         input.now,
       ],
     );
-    return inserted.rows[0];
+    return { ok: true, value: inserted.rows[0] };
   });
-  return { ok: true, value: entry };
 }

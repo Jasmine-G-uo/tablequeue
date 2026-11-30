@@ -25,10 +25,9 @@ export async function joinAction(_prev: JoinState, formData: FormData): Promise<
     now,
     serviceDay: serviceDayFor(now, timeZone),
   });
-  if (result.ok) {
-    refresh();
-    return undefined;
-  }
+  // After every service call, so a refused join also re-renders the page with the guest's entry.
+  refresh();
+  if (result.ok) return undefined;
   const state: JoinState = toHttpError(result.error);
   if (result.error.code === "invalid_party_size") {
     state.values = { partySize: typeof typed === "string" ? typed : "" };
