@@ -9,7 +9,6 @@ export function serviceDayFor(now: Date, timeZone: string): string {
     month: "2-digit",
     day: "2-digit",
   }).formatToParts(now);
-  const part = (type: Intl.DateTimeFormatPartTypes) =>
-    parts.find((p) => p.type === type)?.value ?? "";
-  return `${part("year")}-${part("month")}-${part("day")}`;
+  const { year, month, day } = Object.fromEntries(parts.map((p) => [p.type, p.value]));
+  return `${year}-${month}-${day}`;
 }
