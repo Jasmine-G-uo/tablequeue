@@ -1,4 +1,6 @@
+import type { QueryResultRow } from "pg";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import type { Database } from "@/lib/db/pool";
 import {
   backendPids,
   createTestPool,
@@ -166,6 +168,58 @@ describe("guest queue service (PostgreSQL)", () => {
         blocker.release();
       }
       await expectOneWinner(await joins);
+    });
+
+    it("returns conflict, not a server error, when the winner's entry is gone before the loser reloads it", async () => {
+      // Same forced overlap as above, so the loser always hits the partial unique index. After its
+      // transaction rolls back, joinQueue reloads the guest's entries with db.query, the only call
+      // it makes on db itself (the transaction uses db.connect()). This wrapper cancels the
+      // winner's entry just before that reload, which is the window plan §2.3 (N5) describes.
+      const guestId = await insertGuest(pool);
+      const db: Database = {
+        connect: () => pool.connect(),
+        async query<R extends QueryResultRow>(text: string, values?: unknown[]) {
+          await pool.query(
+            `UPDATE queue_entries SET status = 'cancelled', status_changed_at = $2
+              WHERE guest_id = $1 AND status IN ('waiting', 'called')`,
+            [guestId, T2],
+          );
+          return pool.query<R>(text, values);
+        },
+      };
+      await pool.query(
+        "INSERT INTO queue_counters (restaurant_id, service_day, last_number) VALUES ($1, $2, 0)",
+        [RESTAURANT_ID, DAY],
+      );
+      const pids = await backendPids(pool);
+      const blocker = await blockerPool.connect();
+      let joins: Promise<PromiseSettledResult<unknown>[]> | undefined;
+      try {
+        await blocker.query("BEGIN");
+        await blocker.query(
+          "SELECT 1 FROM queue_counters WHERE restaurant_id = $1 AND service_day = $2 FOR UPDATE",
+          [RESTAURANT_ID, DAY],
+        );
+        const join = () => joinQueue(db, { guestId, partySize: 2, now: T1, serviceDay: DAY });
+        joins = Promise.allSettled([join(), join()]);
+        await waitForLockWaiters(pool, { pids, count: 2, timeoutMs: 5000 });
+        await blocker.query("COMMIT");
+      } finally {
+        await blocker.query("ROLLBACK"); // no-op after COMMIT; frees the joins if the wait failed
+        blocker.release();
+      }
+
+      const values = (await joins).map((r) => (r.status === "fulfilled" ? r.value : r.reason));
+      expect(values).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ ok: true }),
+          { ok: false, error: { code: "conflict" } },
+        ]),
+      );
+      const rows = await loadQueue(pool, RESTAURANT_ID, DAY);
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({ guestId, number: 1, status: "cancelled" });
+      expect(await counterFor(DAY)).toBe(1);
     });
   });
   describe("**Different numbers:** Join requests sent at the same moment by different guests always get different queue numbers.", () => {
