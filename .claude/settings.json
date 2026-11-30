@@ -38,6 +38,8 @@
       "Read(**/.env.production*)",
       "Read(**/.env.development)",
       "Read(**/.env.test)",
+      "Edit(**/db/dbhub.toml)",
+      "Edit(**/.mcp.json)",
       "Bash(cat .env:*)",
       "Bash(cat .env.local:*)",
       "Bash(git add -A:*)",
