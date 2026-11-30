@@ -339,3 +339,40 @@ file-editing tool), so the plan keeps only the two `Edit(...)` rules and verific
 tools. Nits taken: the skill's final commit subject uses the `(#n)` form; a new dependency needs
 the human's approval first; `.env.local` is checked with `test -f` without opening it; the
 `.env.example` line carries the issue's default URL.
+
+## Implementation and verification (pull request 1)
+
+| Step        | Commit               |
+| ----------- | -------------------- |
+| Explore     | `ff65840`            |
+| Plan        | `cdbe38d`            |
+| Plan review | `5869b8b`, `417cd5a` |
+| MCP server  | `f66cdae`            |
+| Deny rules  | `00e5ba2`            |
+| MCP guide   | `70a0cea`            |
+| Skill v1    | `f734b44`            |
+| CLAUDE.md   | `da3832b`            |
+
+Verification, run from the repo root against the compose database on port 5433:
+
+| #   | Check                                                                   | Result                                                                                                                                                                                                                                                                |
+| --- | ----------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | `npm run lint && npm run format:check && npm run typecheck && npm test` | Pass: `Test Files 6 passed`, `Tests 201 passed`. The first run failed before any test ran (`Cannot find module './rolldown-binding.wasi.cjs'`) because `node_modules` had been installed by an older npm; `npx npm@11.19.1 ci` fixed it without touching the lockfile |
+| 2   | `claude mcp get tablequeue-db`                                          | Pass: `Scope: Project config (shared via .mcp.json)`, `Args: -y @bytebase/dbhub@2.1.0 --config db/dbhub.toml`. The CLI prints the env as `DSN=${MCP_DATABASE_URL}` (it hides the default); `.mcp.json` keeps the full `${…:-…}` text                                  |
+| 3   | `claude -p --mcp-config .mcp.json --strict-mcp-config`                  | Pass: `"db": "tablequeue"`, `"usr": "tablequeue"`; `search_objects` → `login_attempts`, `schema_migrations`, `users`; `create table mcp_probe(x int)` → `"code": "READONLY_VIOLATION"`. With `MCP_DATABASE_URL` set to the test database: `"db": "tablequeue_test"`   |
+| 4   | Edit and Write on `db/dbhub.toml` and `.mcp.json`                       | Pass: all four refused with "File is in a directory that is denied by your permission settings"; files unchanged. `claude -p --debug` prints no "not matched by file permission checks" warning (a control project with a `Write(...)` deny rule does print it)       |
+| 5   | `/mcp` shows `tablequeue-db` connected                                  | Owner, interactive (HW5 screenshot)                                                                                                                                                                                                                                   |
+| 6   | `/` menu shows `/tdd-issue <issue-number>`                              | Owner, interactive                                                                                                                                                                                                                                                    |
+| 7   | `claude -p "/tdd-issue"` with no argument                               | Pass: asks for the issue number and stops; `HEAD` unchanged, tree clean                                                                                                                                                                                               |
+| 8   | Comprehension (4 questions, reading `SKILL.md`)                         | Pass: red-commit failures and body; record table → report → stop without push; first-run pass → stop and report; #9's first criterion → an `it.todo` with only the leading checkbox removed, `**Tables:**` and the backticks kept                                     |
+| 9   | Secrets in `git diff origin/main`                                       | Pass: the only credentialed URL is the public local `postgres://tablequeue:tablequeue@localhost:5433` (11 times)                                                                                                                                                      |
+
+Integration tests were not run: no database or auth code changed.
+
+Differences from the plan:
+
+- `SKILL.md` is 143 lines, not under ~130. The extra lines are the bulleted stop list and the
+  red-commit example; no rule was added beyond the outline.
+- The self-check ran per file (Prettier) before each commit and in full once all commits were
+  made, not in full before each one. Every commit changes only docs or config, which lint,
+  typecheck, and the tests do not read, so the final full run covers each of them.
