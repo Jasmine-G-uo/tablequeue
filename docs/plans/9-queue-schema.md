@@ -469,3 +469,73 @@ Nits taken: the `docs/plan.md` bullets are committed only after the code they de
 the forced-overlap race test waits for `b`'s pending update to settle before releasing `b`;
 `QUEUE_ENTRY_COLUMNS` is noted as single-table only; the `already_in_queue` entry's `Date`s
 JSON-encode to ISO strings, left to #14.
+
+## TDD commits
+
+Built with `/tdd-issue 9`. The nine criteria were committed unchanged as `it.todo` (`47f9c75`)
+and each is now the title of a test (criteria 1–6, 8) or a `describe` block (7, 9). Red commits
+change only test files and quote the failing output; green commits change no test file. Self-check
+before each commit: `npm run lint && npm run format:check && npm run typecheck && npm test &&
+npm run test:integration`.
+
+| Criterion                | Red                       | Green     | Refactor  |
+| ------------------------ | ------------------------- | --------- | --------- |
+| 1 Tables                 | `dc552b6`                 | `35948df` |           |
+| 2 Unique number          | `7c91a59`                 | `2945bd8` |           |
+| 3 One active entry       | `e521725`                 | `31a1041` |           |
+| 4 Service day            | `355d54c`                 | `68d5f30` | `6f332b0` |
+| 5 UTC vs local date      | first-run pass: `3c92a37` |           |           |
+| 6 DST change             | first-run pass: `5ec80cd` |           |           |
+| 7 Compare-and-set        | `852e235`                 | `71920a7` |           |
+| 8 Today's entries        | `51f6140`                 | `c96d74e` |           |
+| 9 HTTP mapping           | `cfd62e2`                 | `493a2c8` |           |
+| `RESTAURANT_ID` constant |                           | `8090a5c` |           |
+| plan.md §2.3 record      |                           | `91924aa` |           |
+| Coverage gate            | `f42939c`                 |           |           |
+
+### What happened while testing
+
+- **Criteria 5 and 6 passed on their first run**, as planned ("Expected first-run passes"). The
+  skill stopped, the owner replied "proceed per plan", and each test was committed without a
+  `[red]` tag after a mutation check in the working tree only (never committed):
+  - UTC date (`toISOString().slice(0, 10)`): criterion 5 fails (`expected '2026-11-21' to be
+'2026-11-20'`), and so does criterion 4.
+  - Fixed −8 h offset: criterion 6 fails at the midnight after spring forward (`expected
+'2026-03-08' to be '2026-03-09'`), and so does criterion 4's Tokyo case.
+  - System local date (`getFullYear` / `getMonth` / `getDate`): only criterion 4's Tokyo case
+    fails. Criterion 5 passes under this mutant on this Los Angeles machine, which is why
+    criterion 4 has non-LA cases.
+  - `service-day.test.ts` also passes with `TZ=UTC` and `TZ=Asia/Tokyo`.
+- **Coverage gate (refactor `6f332b0`):** the planned 90% line first failed at 83.33% branches,
+  because `serviceDayFor`'s `?? ""` fallback after `parts.find` could never run (`Intl` always
+  returns year, month, and day). Reading the parts with `Object.fromEntries` removed the
+  unreachable branch without changing behavior; `service-day.ts` and `http.ts` are now at 100%.
+- **Race tests** also passed with `--repeats=9` (each case ten times). The forced-overlap case
+  confirms through `pg_stat_activity` that the second update waits on the first one's row lock.
+- **Local database resets:** before criterion 2's and 3's green runs, and once more for the
+  from-empty run (below).
+
+### Final verification
+
+- From-empty run: `003_queue.sql` dropped from `tablequeue_test`, then the whole integration
+  suite: 4 files, 24 tests passed, and `schema_migrations` lists `001`–`003`.
+- Self-check: lint, format, typecheck pass; 213 unit tests and 24 integration tests pass;
+  `npm run test:coverage` meets every threshold.
+
+## MCP check
+
+After criterion 3's green step (`31a1041`, `003_queue.sql` final), `npm run db:migrate` applied
+`003_queue.sql` to the dev database `tablequeue`, and the read-only `tablequeue-db` MCP server
+showed:
+
+| Query                                                                  | Result                                                                                                                                                                                                   |
+| ---------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `search_objects` tables `queue_%` (full)                               | `queue_entries`: the nine columns with the planned types, all `NOT NULL`, only `id` has a default (`gen_random_uuid()`). `queue_counters`: `restaurant_id`, `service_day`, `last_number`, all `NOT NULL` |
+| `search_objects` indexes `queue_%`                                     | `queue_counters_pkey` (`restaurant_id, service_day`, primary), `queue_entries_number_key` (unique), `queue_entries_one_active_per_guest` (unique), `queue_entries_pkey`                                  |
+| `execute_sql` on `pg_constraint` for both tables                       | `PRIMARY KEY (restaurant_id, service_day)`, `UNIQUE (restaurant_id, service_day, number)`, both checks (party size 1–20, the five statuses), `FOREIGN KEY (guest_id) REFERENCES users(id)`               |
+| `execute_sql` on `pg_indexes` for `queue_entries` and `queue_counters` | `queue_entries_one_active_per_guest … (restaurant_id, guest_id, service_day) WHERE (status = ANY (ARRAY['waiting'::text, 'called'::text]))`                                                              |
+
+`search_objects` lists the partial index as a plain unique index; only `pg_indexes` shows its
+`WHERE` clause, so the SQL query is the one that confirms the partial index. The MCP check looks;
+the integration tests are what prove the constraints work. The owner copies the tool calls and
+results into the HW5 evidence folder outside the repo.
