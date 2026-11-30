@@ -122,7 +122,51 @@ describe("queue schema (PostgreSQL)", () => {
     const { rows } = await pool.query("SELECT count(*)::int AS n FROM queue_entries");
     expect(rows[0].n).toBe(3);
   });
-  it.todo(
-    "**One active entry:** A second `waiting` or `called` entry for the same guest, restaurant, and service day is rejected by the database, while a new entry after a final one is allowed.",
-  );
+  it("**One active entry:** A second `waiting` or `called` entry for the same guest, restaurant, and service day is rejected by the database, while a new entry after a final one is allowed.", async () => {
+    let number = 0;
+    const next = () => ++number;
+
+    // A second open entry is rejected, whichever open status each one has.
+    for (const first of ["waiting", "called"]) {
+      for (const second of ["waiting", "called"]) {
+        const guestId = await createGuest();
+        await insertEntry({ guestId, number: next(), status: first });
+        await expect(
+          insertEntry({ guestId, number: next(), status: second }),
+        ).rejects.toMatchObject({
+          code: "23505",
+          constraint: "queue_entries_one_active_per_guest",
+        });
+      }
+    }
+
+    // After the first entry reaches a final status, a new waiting entry is allowed.
+    for (const final of ["seated", "skipped", "cancelled"]) {
+      const guestId = await createGuest();
+      const first = next();
+      await insertEntry({ guestId, number: first, status: "waiting" });
+      await pool.query(
+        "UPDATE queue_entries SET status = $1 WHERE restaurant_id = $2 AND service_day = $3 AND number = $4",
+        [final, RESTAURANT, DAY, first],
+      );
+      await insertEntry({ guestId, number: next(), status: "waiting" });
+    }
+
+    // Controls: yesterday's leftover open entries (PRD §4.1) and an open entry at another
+    // restaurant do not block a waiting entry today.
+    for (const leftover of ["waiting", "called"]) {
+      const guestId = await createGuest();
+      await insertEntry({ guestId, number: next(), status: leftover, serviceDay: "2026-11-19" });
+      await insertEntry({ guestId, number: next(), status: "waiting" });
+    }
+    const guestId = await createGuest();
+    await insertEntry({ guestId, number: next(), restaurantId: OTHER_RESTAURANT });
+    await insertEntry({ guestId, number: next(), status: "waiting" });
+
+    const { rows } = await pool.query(
+      "SELECT count(*)::int AS n FROM queue_entries WHERE status IN ('waiting', 'called')",
+    );
+    // 4 rejected cases keep their first entry, 3 rejoins, 2 leftovers + 2 today, 2 restaurants.
+    expect(rows[0].n).toBe(4 + 3 + 4 + 2);
+  });
 });
