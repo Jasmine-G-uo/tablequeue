@@ -35,11 +35,12 @@ the human says so. Everything stays in local commits so the human sees each step
    `npm install` with another npm version), run `git checkout -- package-lock.json`, then
    `npx npm@11.19.1 ci`, and check again. Any other change is a stop.
 4. The plan exists, `docs/plans/<n>-<slug>.md` (or, for a pure domain module, its section of
-   `docs/plan.md`), with its `docs(explore)` and `docs(plan)` commits in `git log`. For each
-   criterion it names the test file(s), unit or integration, and the expected red reason. It also
-   lists any expected first-run passes with their mutants, supporting code that no criterion
-   names, new dependencies, and defensive branches it accepts without a test. Otherwise stop:
-   Explore and Plan come first.
+   `docs/plan.md`), with its `docs(explore)` and `docs(plan)` commits in `git log`, and for each
+   criterion it names the test file(s), unit or integration, and the expected red reason. If any
+   of that is missing, stop: Explore and Plan come first. Where they apply, the plan also lists
+   expected first-run passes with their mutants, supporting code that no criterion names, new
+   dependencies, and defensive branches it accepts without a test; a plan without such a list
+   simply has none.
 5. Every criterion can become a failing test. If one is too vague, stop and ask; do not
    reinterpret it. A criterion that is not in the issue (for example one added in plan review)
    gets no todo: stop until the owner adds it to the issue.
@@ -211,6 +212,17 @@ the PR.
 ## Running headless
 
 `claude -p "/tdd-issue <n> [<k>]" --permission-mode acceptEdits --mcp-config .mcp.json`, with
-`--allowedTools` for anything the project's allow rules do not cover (for example the test
-database reset or `docker ps`). To continue after a stop, run
+`--allowedTools` for every command this skill may need that the project's allow rules do not
+cover, for example:
+
+```bash
+--allowedTools "Bash(docker ps:*)" "Bash(test -f .env.local)" \
+  "Bash(npx npm@11.19.1 ci)" "Bash(npx npm@11.19.1 install:*)" \
+  "Bash(TZ=UTC npx vitest:*)" "Bash(docker exec project3-db-1 psql:*)" \
+  "mcp__tablequeue-db__search_objects" "mcp__tablequeue-db__execute_sql"
+```
+
+Leave out what the plan does not need (the `install` rule only after the human approved the
+dependency, the `psql` rule only for a migration edit). In an interactive run, approve each of
+these when asked instead. To continue after a stop, run
 `claude -p --resume <session-id> "<answer>"`.
