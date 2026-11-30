@@ -75,6 +75,15 @@ describe("guest queue actions", () => {
         values: { partySize: "abc" },
       });
     });
+
+    it("gives an empty typed value back when the form has no party-size field", async () => {
+      joinQueue.mockResolvedValue({ ok: false, error: { code: "invalid_party_size" } });
+
+      const state = await joinAction(undefined, form({}));
+
+      expect(joinQueue).toHaveBeenCalledWith(pool, expect.objectContaining({ partySize: null }));
+      expect(state).toMatchObject({ status: 400, values: { partySize: "" } });
+    });
   });
 
   describe("**Already in queue:** A guest who already has an active entry cannot join (`already_in_queue`) and is shown their existing entry.", () => {
