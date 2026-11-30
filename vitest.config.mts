@@ -62,6 +62,13 @@ export default defineConfig({
           branches: 90,
           statements: 90,
         },
+        // Restaurant time zone (#14, criterion 1): unit-tested; #15 imports it too.
+        "src/lib/queue-service/time-zone.ts": {
+          lines: 90,
+          functions: 90,
+          branches: 90,
+          statements: 90,
+        },
       },
     },
   },
