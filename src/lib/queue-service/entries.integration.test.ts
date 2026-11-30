@@ -1,13 +1,20 @@
 import type { Pool } from "pg";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createTestPool, truncate } from "../../../test/db";
-import type { QueueEntry, QueueStatus } from "@/lib/queue/queue";
-import { compareAndSetStatus } from "./entries";
+import {
+  activeQueue,
+  nextQueueNumber,
+  partiesAhead,
+  type QueueEntry,
+  type QueueStatus,
+} from "@/lib/queue/queue";
+import { compareAndSetStatus, loadQueue } from "./entries";
 import type { ServiceResult } from "./errors";
 
 const pool = createTestPool();
 
 const RESTAURANT = "00000000-0000-4000-8000-000000000001";
+const OTHER_RESTAURANT = "00000000-0000-4000-8000-000000000002";
 const DAY = "2026-11-20";
 const JOINED = new Date("2026-11-20T18:00:00Z");
 const T1 = new Date("2026-11-20T18:30:00Z");
@@ -202,7 +209,50 @@ describe("queue entries (PostgreSQL)", () => {
       }
     });
   });
-  it.todo(
-    "**Today's entries:** Loading the queue for a restaurant and service day returns only that day's entries, as domain `QueueEntry` objects, so the domain functions from #3 work on them unchanged.",
-  );
+  it("**Today's entries:** Loading the queue for a restaurant and service day returns only that day's entries, as domain `QueueEntry` objects, so the domain functions from #3 work on them unchanged.", async () => {
+    // joinedAt runs opposite to number, so ordering by joinedAt or insertion would show.
+    const today = async (number: number, status: QueueStatus) =>
+      insertEntry({
+        guestId: await createGuest(),
+        number,
+        status,
+        joinedAt: new Date(JOINED.getTime() - number * 60_000),
+      });
+    const n3 = await today(3, "waiting");
+    const n1 = await today(1, "seated");
+    const n5 = await today(5, "cancelled");
+    const n2 = await today(2, "called");
+    const n4 = await today(4, "waiting");
+
+    // Not today, or not this restaurant.
+    await insertEntry({
+      guestId: await createGuest(),
+      number: 7,
+      status: "waiting",
+      serviceDay: "2026-11-19",
+    });
+    await insertEntry({
+      guestId: await createGuest(),
+      number: 1,
+      status: "waiting",
+      serviceDay: "2026-11-21",
+    });
+    await insertEntry({
+      guestId: await createGuest(),
+      number: 1,
+      status: "waiting",
+      restaurantId: OTHER_RESTAURANT,
+    });
+
+    const entries = await loadQueue(pool, RESTAURANT, DAY);
+
+    expect(entries).toEqual([n1, n2, n3, n4, n5]);
+    expect(typeof entries[0].serviceDay).toBe("string");
+    expect(entries[0].joinedAt).toBeInstanceOf(Date);
+
+    // The domain functions from #3 work on the result unchanged.
+    expect(activeQueue(entries, DAY).map((e) => e.number)).toEqual([2, 3, 4]);
+    expect(partiesAhead(entries, n4.id, DAY)).toBe(1);
+    expect(nextQueueNumber(entries, DAY, RESTAURANT)).toBe(6);
+  });
 });
