@@ -1,10 +1,19 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { createTestPool, insertEntry, insertGuest, truncate } from "../../../test/db";
+import {
+  backendPids,
+  createTestPool,
+  insertEntry,
+  insertGuest,
+  truncate,
+  waitForLockWaiters,
+} from "../../../test/db";
 import { loadQueue } from "./entries";
 import { joinQueue } from "./guest";
 import { RESTAURANT_ID } from "./restaurant";
 
 const pool = createTestPool();
+// A separate one-connection pool for a race test's blocker, so it never starves the joins.
+const blockerPool = createTestPool(1);
 
 const DAY = "2026-11-20";
 const YESTERDAY = "2026-11-19";
@@ -20,7 +29,7 @@ async function counterFor(serviceDay: string): Promise<number | undefined> {
 }
 
 beforeEach(() => truncate(pool, ["queue_entries", "queue_counters", "users"]));
-afterAll(() => pool.end());
+afterAll(() => Promise.all([pool.end(), blockerPool.end()]));
 
 // Acceptance criteria from issue #14 (US-02, US-04; plan §2.3, AD-4).
 describe("guest queue service (PostgreSQL)", () => {
@@ -106,9 +115,59 @@ describe("guest queue service (PostgreSQL)", () => {
       expect(result).toMatchObject({ ok: true, value: { serviceDay: DAY, number: 1 } });
     });
   });
-  it.todo(
-    "**Double join:** Two join requests sent at the same moment by the same guest create exactly one entry; the other gets `already_in_queue`, never a server error.",
-  );
+  describe("**Double join:** Two join requests sent at the same moment by the same guest create exactly one entry; the other gets `already_in_queue`, never a server error.", () => {
+    /** One ok and one already_in_queue carrying the winner's entry; exactly one row. */
+    async function expectOneWinner(results: PromiseSettledResult<unknown>[]) {
+      const values = results.map((r) => (r.status === "fulfilled" ? r.value : r.reason));
+      const winner = values.find((v) => (v as { ok?: boolean }).ok === true) as
+        { ok: true; value: unknown } | undefined;
+      expect(winner, `results: ${JSON.stringify(values)}`).toBeDefined();
+      expect(values).toEqual(
+        expect.arrayContaining([
+          winner,
+          { ok: false, error: { code: "already_in_queue", entry: winner?.value } },
+        ]),
+      );
+      expect(await loadQueue(pool, RESTAURANT_ID, DAY)).toEqual([winner?.value]);
+      // The refused join rolled back, so its counter increment is gone too.
+      expect(await counterFor(DAY)).toBe(1);
+    }
+
+    it("creates one entry when both requests are sent together", async () => {
+      const guestId = await insertGuest(pool);
+      const join = () => joinQueue(pool, { guestId, partySize: 2, now: T1, serviceDay: DAY });
+
+      await expectOneWinner(await Promise.allSettled([join(), join()]));
+    });
+
+    it("creates one entry when both requests pass the active-entry check before either inserts", async () => {
+      // A blocker holds the day's counter row, so both joins read "no active entry" and then wait
+      // at the counter; releasing it lets them insert one after the other.
+      const guestId = await insertGuest(pool);
+      await pool.query(
+        "INSERT INTO queue_counters (restaurant_id, service_day, last_number) VALUES ($1, $2, 0)",
+        [RESTAURANT_ID, DAY],
+      );
+      const pids = await backendPids(pool);
+      const blocker = await blockerPool.connect();
+      let joins: Promise<PromiseSettledResult<unknown>[]> | undefined;
+      try {
+        await blocker.query("BEGIN");
+        await blocker.query(
+          "SELECT 1 FROM queue_counters WHERE restaurant_id = $1 AND service_day = $2 FOR UPDATE",
+          [RESTAURANT_ID, DAY],
+        );
+        const join = () => joinQueue(pool, { guestId, partySize: 2, now: T1, serviceDay: DAY });
+        joins = Promise.allSettled([join(), join()]);
+        await waitForLockWaiters(pool, { pids, count: 2, timeoutMs: 5000 });
+        await blocker.query("COMMIT");
+      } finally {
+        await blocker.query("ROLLBACK"); // no-op after COMMIT; frees the joins if the wait failed
+        blocker.release();
+      }
+      await expectOneWinner(await joins);
+    });
+  });
   it.todo(
     "**Different numbers:** Join requests sent at the same moment by different guests always get different queue numbers.",
   );

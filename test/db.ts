@@ -63,8 +63,52 @@ export async function insertGuest(pool: Pool): Promise<string> {
   return rows[0].id;
 }
 
-export function createTestPool(): Pool {
-  return new Pool({ connectionString: testDatabaseUrl(), max: 4 });
+export function createTestPool(max = 4): Pool {
+  return new Pool({ connectionString: testDatabaseUrl(), max });
+}
+
+/**
+ * Opens every connection the pool may hold and returns their backend pids, so a race test knows
+ * which backends are its own. The connections go back to the pool idle and are reused.
+ */
+export async function backendPids(pool: Pool): Promise<number[]> {
+  const clients = await Promise.all(
+    Array.from({ length: pool.options.max ?? 10 }, () => pool.connect()),
+  );
+  try {
+    const pids = await Promise.all(
+      clients.map(
+        async (c) => (await c.query<{ pid: number }>("SELECT pg_backend_pid() AS pid")).rows[0].pid,
+      ),
+    );
+    return pids;
+  } finally {
+    for (const c of clients) c.release();
+  }
+}
+
+/**
+ * Polls until at least `count` of the given backends wait on a lock, and throws after the timeout
+ * instead of hanging. Only the test's own pids in this database count, because the local
+ * database is shared with other worktrees.
+ */
+export async function waitForLockWaiters(
+  pool: Pool,
+  { pids, count, timeoutMs }: { pids: number[]; count: number; timeoutMs: number },
+): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const { rows } = await pool.query<{ waiting: number }>(
+      `SELECT count(*)::int AS waiting FROM pg_stat_activity
+        WHERE datname = current_database() AND wait_event_type = 'Lock' AND pid = ANY($1)`,
+      [pids],
+    );
+    if (rows[0].waiting >= count) return;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  throw new Error(
+    `${count} of backends ${pids.join(", ")} were not blocked within ${timeoutMs} ms`,
+  );
 }
 
 export async function truncate(pool: Pool, tables: string[]): Promise<void> {
