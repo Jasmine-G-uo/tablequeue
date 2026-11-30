@@ -168,9 +168,22 @@ describe("guest queue service (PostgreSQL)", () => {
       await expectOneWinner(await joins);
     });
   });
-  it.todo(
-    "**Different numbers:** Join requests sent at the same moment by different guests always get different queue numbers.",
-  );
+  describe("**Different numbers:** Join requests sent at the same moment by different guests always get different queue numbers.", () => {
+    it("gives eight guests joining at once on a fresh day the numbers 1 to 8", async () => {
+      // No counter row yet, so even the first join of the day races (plan §2.3).
+      const guests = await Promise.all(Array.from({ length: 8 }, () => insertGuest(pool)));
+
+      const results = await Promise.all(
+        guests.map((guestId) =>
+          joinQueue(pool, { guestId, partySize: 2, now: T1, serviceDay: DAY }),
+        ),
+      );
+
+      const numbers = results.map((r) => (r.ok ? r.value.number : r.error.code));
+      expect([...numbers].sort((a, b) => Number(a) - Number(b))).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+      expect(await counterFor(DAY)).toBe(8);
+    });
+  });
   it.todo(
     "**Join again:** A guest whose last entry was `skipped` can join again and gets a new queue number (the test inserts the skipped entry directly).",
   );
