@@ -38,3 +38,22 @@ export async function compareAndSetStatus(
   if (!entry) return { ok: false, error: { code: "conflict" } };
   return { ok: true, value: entry };
 }
+
+/**
+ * Every entry (any status) of one restaurant and service day, ordered by number (AD-3). All
+ * statuses, because `nextQueueNumber` counts the whole day and the guest page shows outcomes.
+ */
+export async function loadQueue(
+  db: Queryable,
+  restaurantId: string,
+  serviceDay: string,
+): Promise<QueueEntry[]> {
+  const { rows } = await db.query<QueueEntry>(
+    `SELECT ${QUEUE_ENTRY_COLUMNS}
+       FROM queue_entries
+      WHERE restaurant_id = $1 AND service_day = $2
+      ORDER BY number`,
+    [restaurantId, serviceDay],
+  );
+  return rows;
+}
