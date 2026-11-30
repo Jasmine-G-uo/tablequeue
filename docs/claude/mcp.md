@@ -93,7 +93,9 @@ database role (see "What it does not do").
 3. Run `/mcp`: `tablequeue-db` shows as connected, with the tools `execute_sql` and
    `search_objects`.
 4. From a shell, `claude mcp get tablequeue-db` shows the scope as "Project config (shared via
-   .mcp.json)".
+   .mcp.json)". Before you approve it, the status line reads "⏸ Pending approval". The
+   environment is printed as `DSN=${MCP_DATABASE_URL}`, without the `:-…` default. That is
+   expected: the CLI hides the default, and `.mcp.json` still has it.
 
 Troubleshooting:
 

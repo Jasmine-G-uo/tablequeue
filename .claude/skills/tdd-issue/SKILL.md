@@ -21,8 +21,8 @@ the human says so. Everything stays in local commits so the human sees each step
 
 ## 0. Before starting (stop and report if any check fails)
 
-1. `gh issue view <n>`: read every acceptance criterion and every PRD / plan section it cites
-   (`docs/PRD.md`, `docs/plan.md`).
+1. `gh issue view <n>` (`<n>` here and below = `$ARGUMENTS`): read every acceptance criterion
+   and every PRD / plan section it cites (`docs/PRD.md`, `docs/plan.md`).
 2. The current branch matches `<type>/<n>-<slug>` for this issue (`feature/`, `fix/`, `chore/`,
    `docs/`) and is not `main`. A branch stacked on another feature branch is fine.
 3. `git status` shows a clean working tree.
