@@ -478,26 +478,32 @@ change only test files and quote the failing output; green commits change no tes
 before each commit: `npm run lint && npm run format:check && npm run typecheck && npm test &&
 npm run test:integration`.
 
-| Criterion                | Red                       | Green     | Refactor  |
-| ------------------------ | ------------------------- | --------- | --------- |
-| 1 Tables                 | `dc552b6`                 | `35948df` |           |
-| 2 Unique number          | `7c91a59`                 | `2945bd8` |           |
-| 3 One active entry       | `e521725`                 | `31a1041` |           |
-| 4 Service day            | `355d54c`                 | `68d5f30` | `6f332b0` |
-| 5 UTC vs local date      | first-run pass: `3c92a37` |           |           |
-| 6 DST change             | first-run pass: `5ec80cd` |           |           |
-| 7 Compare-and-set        | `852e235`                 | `71920a7` |           |
-| 8 Today's entries        | `51f6140`                 | `c96d74e` |           |
-| 9 HTTP mapping           | `cfd62e2`                 | `493a2c8` |           |
-| `RESTAURANT_ID` constant |                           | `8090a5c` |           |
-| plan.md §2.3 record      |                           | `91924aa` |           |
-| Coverage gate            | `f42939c`                 |           |           |
+| Criterion           | Red                       | Green     | Refactor  |
+| ------------------- | ------------------------- | --------- | --------- |
+| 1 Tables            | `dc552b6`                 | `35948df` |           |
+| 2 Unique number     | `7c91a59`                 | `2945bd8` |           |
+| 3 One active entry  | `e521725`                 | `31a1041` |           |
+| 4 Service day       | `355d54c`                 | `68d5f30` | `6f332b0` |
+| 5 UTC vs local date | first-run pass: `3c92a37` |           |           |
+| 6 DST change        | first-run pass: `5ec80cd` |           |           |
+| 7 Compare-and-set   | `852e235`                 | `71920a7` |           |
+| 8 Today's entries   | `51f6140`                 | `c96d74e` |           |
+| 9 HTTP mapping      | `cfd62e2`                 | `493a2c8` |           |
+
+Other commits (not TDD steps):
+
+| Commit      | What                                                                                      |
+| ----------- | ----------------------------------------------------------------------------------------- |
+| `8090a5c`   | `chore`: `RESTAURANT_ID` constant (no behavior, no test)                                  |
+| `91924aa`   | `docs`: plan.md §2.3 record (service errors, HTTP mapping), v4                            |
+| `f42939c`   | `test`: coverage gate for `service-day.ts` and `http.ts` at 90%                           |
+| this commit | `test` + `docs`: integration tests import `RESTAURANT_ID`; this table split (review nits) |
 
 ### What happened while testing
 
 - **Criteria 5 and 6 passed on their first run**, as planned ("Expected first-run passes"). The
-  skill stopped, the owner replied "proceed per plan", and each test was committed without a
-  `[red]` tag after a mutation check in the working tree only (never committed):
+  skill stopped, the run was resumed with "proceed per plan" (decided in plan review Q1), and
+  each test was committed without a `[red]` tag after a mutation check in the working tree only (never committed):
   - UTC date (`toISOString().slice(0, 10)`): criterion 5 fails (`expected '2026-11-21' to be
 '2026-11-20'`), and so does criterion 4.
   - Fixed −8 h offset: criterion 6 fails at the midnight after spring forward (`expected
@@ -537,5 +543,5 @@ showed:
 
 `search_objects` lists the partial index as a plain unique index; only `pg_indexes` shows its
 `WHERE` clause, so the SQL query is the one that confirms the partial index. The MCP check looks;
-the integration tests are what prove the constraints work. The owner copies the tool calls and
-results into the HW5 evidence folder outside the repo.
+the integration tests are what prove the constraints work. The tool calls and results were
+taken from the run's log into the HW5 evidence folder outside the repo.

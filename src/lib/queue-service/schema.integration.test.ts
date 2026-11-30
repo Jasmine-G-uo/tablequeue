@@ -1,9 +1,9 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createTestPool, truncate } from "../../../test/db";
+import { RESTAURANT_ID } from "./restaurant";
 
 const pool = createTestPool();
 
-const RESTAURANT = "00000000-0000-4000-8000-000000000001";
 const OTHER_RESTAURANT = "00000000-0000-4000-8000-000000000002";
 const DAY = "2026-11-20";
 const NOW = new Date("2026-11-20T18:00:00Z");
@@ -35,7 +35,7 @@ function insertEntry(row: EntryRow) {
        (restaurant_id, guest_id, party_size, service_day, number, status, joined_at, status_changed_at)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $7)`,
     [
-      row.restaurantId ?? RESTAURANT,
+      row.restaurantId ?? RESTAURANT_ID,
       row.guestId,
       row.partySize ?? 2,
       row.serviceDay ?? DAY,
@@ -100,7 +100,7 @@ describe("queue schema (PostgreSQL)", () => {
     const insertCounter = () =>
       pool.query(
         "INSERT INTO queue_counters (restaurant_id, service_day, last_number) VALUES ($1, $2, 1)",
-        [RESTAURANT, DAY],
+        [RESTAURANT_ID, DAY],
       );
     await insertCounter();
     await expect(insertCounter()).rejects.toMatchObject({
@@ -147,7 +147,7 @@ describe("queue schema (PostgreSQL)", () => {
       await insertEntry({ guestId, number: first, status: "waiting" });
       await pool.query(
         "UPDATE queue_entries SET status = $1 WHERE restaurant_id = $2 AND service_day = $3 AND number = $4",
-        [final, RESTAURANT, DAY, first],
+        [final, RESTAURANT_ID, DAY, first],
       );
       await insertEntry({ guestId, number: next(), status: "waiting" });
     }

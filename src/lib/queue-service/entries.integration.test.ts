@@ -10,10 +10,10 @@ import {
 } from "@/lib/queue/queue";
 import { compareAndSetStatus, loadQueue } from "./entries";
 import type { ServiceResult } from "./errors";
+import { RESTAURANT_ID } from "./restaurant";
 
 const pool = createTestPool();
 
-const RESTAURANT = "00000000-0000-4000-8000-000000000001";
 const OTHER_RESTAURANT = "00000000-0000-4000-8000-000000000002";
 const DAY = "2026-11-20";
 const JOINED = new Date("2026-11-20T18:00:00Z");
@@ -45,7 +45,7 @@ interface NewEntry {
 /** Inserts an entry and returns it as the domain object the queue-service should produce. */
 async function insertEntry(row: NewEntry): Promise<QueueEntry> {
   const entry = {
-    restaurantId: row.restaurantId ?? RESTAURANT,
+    restaurantId: row.restaurantId ?? RESTAURANT_ID,
     guestId: row.guestId,
     partySize: row.partySize ?? 2,
     serviceDay: row.serviceDay ?? DAY,
@@ -244,7 +244,7 @@ describe("queue entries (PostgreSQL)", () => {
       restaurantId: OTHER_RESTAURANT,
     });
 
-    const entries = await loadQueue(pool, RESTAURANT, DAY);
+    const entries = await loadQueue(pool, RESTAURANT_ID, DAY);
 
     expect(entries).toEqual([n1, n2, n3, n4, n5]);
     expect(typeof entries[0].serviceDay).toBe("string");
@@ -253,6 +253,6 @@ describe("queue entries (PostgreSQL)", () => {
     // The domain functions from #3 work on the result unchanged.
     expect(activeQueue(entries, DAY).map((e) => e.number)).toEqual([2, 3, 4]);
     expect(partiesAhead(entries, n4.id, DAY)).toBe(1);
-    expect(nextQueueNumber(entries, DAY, RESTAURANT)).toBe(6);
+    expect(nextQueueNumber(entries, DAY, RESTAURANT_ID)).toBe(6);
   });
 });
