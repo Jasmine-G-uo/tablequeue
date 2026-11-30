@@ -1,5 +1,5 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { createTestPool, insertGuest, truncate } from "../../../test/db";
+import { createTestPool, insertEntry, insertGuest, truncate } from "../../../test/db";
 import { loadQueue } from "./entries";
 import { joinQueue } from "./guest";
 import { RESTAURANT_ID } from "./restaurant";
@@ -7,6 +7,7 @@ import { RESTAURANT_ID } from "./restaurant";
 const pool = createTestPool();
 
 const DAY = "2026-11-20";
+const YESTERDAY = "2026-11-19";
 const T1 = new Date("2026-11-20T18:00:00Z");
 const T2 = new Date("2026-11-20T18:05:00Z");
 
@@ -82,9 +83,29 @@ describe("guest queue service (PostgreSQL)", () => {
       expect(await counterFor(DAY)).toBeUndefined();
     });
   });
-  it.todo(
-    "**Already in queue:** A guest who already has an active entry cannot join (`already_in_queue`) and is shown their existing entry.",
-  );
+  describe("**Already in queue:** A guest who already has an active entry cannot join (`already_in_queue`) and is shown their existing entry.", () => {
+    it.each(["waiting", "called"] as const)(
+      "refuses a guest whose entry is %s today and returns that entry",
+      async (status) => {
+        const guestId = await insertGuest(pool);
+        const existing = await insertEntry(pool, { guestId, serviceDay: DAY, number: 1, status });
+
+        const result = await joinQueue(pool, { guestId, partySize: 2, now: T1, serviceDay: DAY });
+
+        expect(result).toEqual({ ok: false, error: { code: "already_in_queue", entry: existing } });
+        expect(await loadQueue(pool, RESTAURANT_ID, DAY)).toEqual([existing]);
+      },
+    );
+
+    it("lets a guest join when their only waiting entry is left over from yesterday", async () => {
+      const guestId = await insertGuest(pool);
+      await insertEntry(pool, { guestId, serviceDay: YESTERDAY, number: 3, status: "waiting" });
+
+      const result = await joinQueue(pool, { guestId, partySize: 2, now: T1, serviceDay: DAY });
+
+      expect(result).toMatchObject({ ok: true, value: { serviceDay: DAY, number: 1 } });
+    });
+  });
   it.todo(
     "**Double join:** Two join requests sent at the same moment by the same guest create exactly one entry; the other gets `already_in_queue`, never a server error.",
   );

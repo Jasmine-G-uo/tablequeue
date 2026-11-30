@@ -77,6 +77,19 @@ describe("guest queue actions", () => {
     });
   });
 
+  describe("**Already in queue:** A guest who already has an active entry cannot join (`already_in_queue`) and is shown their existing entry.", () => {
+    it("returns 409 with the guest's own entry and refreshes the page to show it", async () => {
+      const entry = { id: "entry-1", guestId: GUEST_ID, number: 3, status: "waiting" };
+      auth.mockResolvedValue({ user: { id: GUEST_ID, role: "guest" } });
+      joinQueue.mockResolvedValue({ ok: false, error: { code: "already_in_queue", entry } });
+
+      const state = await joinAction(undefined, form({ partySize: "2" }));
+
+      expect(state).toEqual({ status: 409, body: { code: "already_in_queue", entry } });
+      expect(refresh).toHaveBeenCalledOnce();
+    });
+  });
+
   it.todo(
     "**Access:** A visitor who is not signed in is sent to sign-in (401 for actions), and staff get 403 on guest pages and actions.",
   );
