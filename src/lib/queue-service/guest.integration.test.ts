@@ -1,10 +1,68 @@
-import { describe, it } from "vitest";
+import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { createTestPool, insertGuest, truncate } from "../../../test/db";
+import { loadQueue } from "./entries";
+import { joinQueue } from "./guest";
+import { RESTAURANT_ID } from "./restaurant";
+
+const pool = createTestPool();
+
+const DAY = "2026-11-20";
+const T1 = new Date("2026-11-20T18:00:00Z");
+const T2 = new Date("2026-11-20T18:05:00Z");
+
+async function counterFor(serviceDay: string): Promise<number | undefined> {
+  const { rows } = await pool.query<{ last_number: number }>(
+    "SELECT last_number FROM queue_counters WHERE restaurant_id = $1 AND service_day = $2",
+    [RESTAURANT_ID, serviceDay],
+  );
+  return rows[0]?.last_number;
+}
+
+beforeEach(() => truncate(pool, ["queue_entries", "queue_counters", "users"]));
+afterAll(() => pool.end());
 
 // Acceptance criteria from issue #14 (US-02, US-04; plan §2.3, AD-4).
 describe("guest queue service (PostgreSQL)", () => {
-  it.todo(
-    "**Join:** A signed-in guest with no active entry joins with a valid party size; the entry is `waiting` and gets the next number for today, and the first entry of the day gets 1.",
-  );
+  describe("**Join:** A signed-in guest with no active entry joins with a valid party size; the entry is `waiting` and gets the next number for today, and the first entry of the day gets 1.", () => {
+    it("gives the first entry of the day number 1, waiting, stamped with the join time", async () => {
+      const guestId = await insertGuest(pool);
+
+      const result = await joinQueue(pool, { guestId, partySize: 4, now: T1, serviceDay: DAY });
+
+      expect(result).toEqual({
+        ok: true,
+        value: {
+          id: expect.any(String),
+          restaurantId: RESTAURANT_ID,
+          guestId,
+          partySize: 4,
+          serviceDay: DAY,
+          number: 1,
+          status: "waiting",
+          joinedAt: T1,
+          statusChangedAt: T1,
+        },
+      });
+      expect(await loadQueue(pool, RESTAURANT_ID, DAY)).toEqual([result.ok && result.value]);
+    });
+
+    it("gives the next guest of the day the next number from the day's counter", async () => {
+      const first = await insertGuest(pool);
+      const second = await insertGuest(pool);
+
+      await joinQueue(pool, { guestId: first, partySize: 2, now: T1, serviceDay: DAY });
+      const result = await joinQueue(pool, {
+        guestId: second,
+        partySize: 3,
+        now: T2,
+        serviceDay: DAY,
+      });
+
+      expect(result).toMatchObject({ ok: true, value: { guestId: second, number: 2 } });
+      expect(await counterFor(DAY)).toBe(2);
+    });
+  });
+
   it.todo(
     "**Invalid party size:** An invalid party size is rejected with `invalid_party_size` and no entry is created.",
   );
