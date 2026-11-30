@@ -63,9 +63,25 @@ describe("guest queue service (PostgreSQL)", () => {
     });
   });
 
-  it.todo(
-    "**Invalid party size:** An invalid party size is rejected with `invalid_party_size` and no entry is created.",
-  );
+  describe("**Invalid party size:** An invalid party size is rejected with `invalid_party_size` and no entry is created.", () => {
+    // PRD §4.1: a JSON integer from 1 to 20; strings, decimals, null, and missing are rejected.
+    it.each([
+      ["the string '3'", "3"],
+      ["a decimal", 3.5],
+      ["null", null],
+      ["a missing value", undefined],
+      ["0", 0],
+      ["21", 21],
+    ])("rejects %s without creating an entry or a counter row", async (_case, partySize) => {
+      const guestId = await insertGuest(pool);
+
+      const result = await joinQueue(pool, { guestId, partySize, now: T1, serviceDay: DAY });
+
+      expect(result).toEqual({ ok: false, error: { code: "invalid_party_size" } });
+      expect(await loadQueue(pool, RESTAURANT_ID, DAY)).toEqual([]);
+      expect(await counterFor(DAY)).toBeUndefined();
+    });
+  });
   it.todo(
     "**Already in queue:** A guest who already has an active entry cannot join (`already_in_queue`) and is shown their existing entry.",
   );

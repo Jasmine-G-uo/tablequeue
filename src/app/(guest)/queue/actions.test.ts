@@ -50,6 +50,33 @@ describe("guest queue actions", () => {
     });
   });
 
+  describe("**Invalid party size:** An invalid party size is rejected with `invalid_party_size` and no entry is created.", () => {
+    beforeEach(() => {
+      auth.mockResolvedValue({ user: { id: GUEST_ID, role: "guest" } });
+    });
+
+    it("passes a plain-digit party size to the service as a number", async () => {
+      joinQueue.mockResolvedValue({ ok: true, value: { id: "entry-1" } });
+
+      await joinAction(undefined, form({ partySize: "4" }));
+
+      expect(joinQueue).toHaveBeenCalledWith(pool, expect.objectContaining({ partySize: 4 }));
+    });
+
+    it("passes other text unchanged and returns 400 with the field code and the typed value", async () => {
+      joinQueue.mockResolvedValue({ ok: false, error: { code: "invalid_party_size" } });
+
+      const state = await joinAction(undefined, form({ partySize: "abc" }));
+
+      expect(joinQueue).toHaveBeenCalledWith(pool, expect.objectContaining({ partySize: "abc" }));
+      expect(state).toEqual({
+        status: 400,
+        body: { code: "invalid_party_size", fields: { partySize: "invalid_party_size" } },
+        values: { partySize: "abc" },
+      });
+    });
+  });
+
   it.todo(
     "**Access:** A visitor who is not signed in is sent to sign-in (401 for actions), and staff get 403 on guest pages and actions.",
   );
