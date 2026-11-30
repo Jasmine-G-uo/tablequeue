@@ -67,7 +67,7 @@ database, and `.claude/skills/tdd-issue/SKILL.md`._
 
 ## Plan
 
-_Revised after plan review round 1 (see the end of this file)._
+_Revised after plan review rounds 1 and 2 (see the end of this file)._
 
 ### Before `/tdd-issue` (preconditions)
 
@@ -88,23 +88,23 @@ Checked after the fix: 201 unit tests and 16 integration tests pass, tree clean.
 
 ### Decisions
 
-| Topic                  | Choice                                                                                                                                                       | Why                                                                                                                                 |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
-| `restaurant_id`        | `uuid NOT NULL`, no `restaurants` table; the app uses the one exported `RESTAURANT_ID`                                                                       | AD-2: a single seeded constant; a table with one row adds nothing the criteria test (confirmed in review)                           |
-| `RESTAURANT_ID`        | Exported constant in `src/lib/queue-service/restaurant.ts`, a fixed UUID                                                                                     | #14 and #15 start in parallel after #9; if either added it, both would. A constant is not behavior                                  |
-| Restaurant time zone   | `restaurantTimeZone(env)` in the same file: reads `RESTAURANT_TIME_ZONE`, returns the IANA zone, throws (naming the variable) if missing or not a valid zone | Same reason; fail fast instead of computing service days in the wrong zone (PRD §6.1 A05). Built test-first as criterion 10 (below) |
-| `guest_id`             | `uuid NOT NULL REFERENCES users(id)`                                                                                                                         | Ids are UUIDs (§2.1); an entry cannot point at a missing user                                                                       |
-| `service_day`          | `date`, read back as `to_char(service_day, 'YYYY-MM-DD')`                                                                                                    | Real date type in the DB; the domain gets the ISO string it expects                                                                 |
-| Defaults               | No `DEFAULT` on `status`, `joined_at`, `status_changed_at`; only `id DEFAULT gen_random_uuid()` (as in `users`)                                              | AD-6: the app passes `now`; a database-clock default would mix two clocks. Minimum schema the criteria test                         |
-| Constraint names       | Explicit: `queue_entries_number_key`, `queue_entries_one_active_per_guest`, `queue_counters_pkey`, `queue_entries_party_size_check`, `…_status_check`        | #14 maps a `23505` on `queue_entries_one_active_per_guest` to `already_in_queue`; tests assert the constraint name                  |
-| Next-number allocation | **Not in #9.** The counter table is created here; the `INSERT … ON CONFLICT … RETURNING` join belongs to #14                                                 | No #9 criterion allocates a number; #15's tests insert rows directly                                                                |
-| Shared select list     | Exported `QUEUE_ENTRY_COLUMNS`: the column list with camelCase aliases and `to_char(service_day, …) AS "serviceDay"`                                         | #14 (join `RETURNING`, guest lookup) and #15 (call-next `SELECT … FOR UPDATE SKIP LOCKED`) reuse it without editing `entries.ts`    |
-| Compare-and-set        | `compareAndSetStatus(db, { id, from, to, now })`: one `UPDATE … WHERE id = $1 AND status = $2 RETURNING …`; zero rows → `conflict`                           | Plan §2.3 / AD-4. Takes a `Queryable`, so #15's call-next can run it inside its transaction                                         |
-| Who checks the rules   | The caller runs domain `transition` first (role, ownership, expiry, status table), then `compareAndSetStatus` with `from = entry.status`                     | One source of truth for the rules (AD-1); the database only makes the change atomic                                                 |
-| Service errors         | `ServiceError = QueueError \| { code: "conflict" } \| { code: "unauthenticated" }`, `ServiceResult<T>`                                                       | The issue: `conflict` and `unauthenticated` come from the service layer, not the domain                                             |
-| `serviceDayFor`        | `Intl.DateTimeFormat("en-US", { timeZone, year, month, day }).formatToParts(now)` → `YYYY-MM-DD`                                                             | No dependency; `formatToParts` does not rely on a locale's date order                                                               |
-| HTTP mapping           | `toHttpError(error)` → `{ status, body }`, built on a `Record<code, status>` so a new code fails typecheck; `already_in_queue` carries the guest's own entry | PRD §6.2 and US-02 ("is shown their existing entry"); decided here so #14 does not edit `http.ts`                                   |
-| Coverage               | New line `"src/lib/queue-service/{service-day,restaurant,http}.ts"` at 90% (the unit-tested files), like auth's                                              | `testing.md`: each module adds its own threshold line; DB files are integration-only until #17 counts integration coverage          |
+| Topic                  | Choice                                                                                                                                                       | Why                                                                                                                              |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------- |
+| `restaurant_id`        | `uuid NOT NULL`, no `restaurants` table; the app uses the one exported `RESTAURANT_ID`                                                                       | AD-2: a single seeded constant; a table with one row adds nothing the criteria test (confirmed in review)                        |
+| `RESTAURANT_ID`        | Exported constant in `src/lib/queue-service/restaurant.ts`, a fixed UUID; no test (a constant, not behavior), added in its own `chore` commit                | #14 and #15 start in parallel after #9; if either added it, both would                                                           |
+| Restaurant time zone   | **Not in #9** (plan review round 2). The `RESTAURANT_TIME_ZONE` reader moves to #14, or to whichever of #14/#15 starts first                                 | No #9 criterion asks for it, and `/tdd-issue` writes todos only from the issue's criteria; the owner did not add one             |
+| `guest_id`             | `uuid NOT NULL REFERENCES users(id)`                                                                                                                         | Ids are UUIDs (§2.1); an entry cannot point at a missing user                                                                    |
+| `service_day`          | `date`, read back as `to_char(service_day, 'YYYY-MM-DD')`                                                                                                    | Real date type in the DB; the domain gets the ISO string it expects                                                              |
+| Defaults               | No `DEFAULT` on `status`, `joined_at`, `status_changed_at`; only `id DEFAULT gen_random_uuid()` (as in `users`)                                              | AD-6: the app passes `now`; a database-clock default would mix two clocks. Minimum schema the criteria test                      |
+| Constraint names       | Explicit: `queue_entries_number_key`, `queue_entries_one_active_per_guest`, `queue_counters_pkey`, `queue_entries_party_size_check`, `…_status_check`        | #14 maps a `23505` on `queue_entries_one_active_per_guest` to `already_in_queue`; tests assert the constraint name               |
+| Next-number allocation | **Not in #9.** The counter table is created here; the `INSERT … ON CONFLICT … RETURNING` join belongs to #14                                                 | No #9 criterion allocates a number; #15's tests insert rows directly                                                             |
+| Shared select list     | Exported `QUEUE_ENTRY_COLUMNS`: the column list with camelCase aliases and `to_char(service_day, …) AS "serviceDay"`                                         | #14 (join `RETURNING`, guest lookup) and #15 (call-next `SELECT … FOR UPDATE SKIP LOCKED`) reuse it without editing `entries.ts` |
+| Compare-and-set        | `compareAndSetStatus(db, { id, from, to, now })`: one `UPDATE … WHERE id = $1 AND status = $2 RETURNING …`; zero rows → `conflict`                           | Plan §2.3 / AD-4. Takes a `Queryable`, so #15's call-next can run it inside its transaction                                      |
+| Who checks the rules   | The caller runs domain `transition` first (role, ownership, expiry, status table), then `compareAndSetStatus` with `from = entry.status`                     | One source of truth for the rules (AD-1); the database only makes the change atomic                                              |
+| Service errors         | `ServiceError = QueueError \| { code: "conflict" } \| { code: "unauthenticated" }`, `ServiceResult<T>`                                                       | The issue: `conflict` and `unauthenticated` come from the service layer, not the domain                                          |
+| `serviceDayFor`        | `Intl.DateTimeFormat("en-US", { timeZone, year, month, day }).formatToParts(now)` → `YYYY-MM-DD`                                                             | No dependency; `formatToParts` does not rely on a locale's date order                                                            |
+| HTTP mapping           | `toHttpError(error)` → `{ status, body }`, built on a `Record<code, status>` so a new code fails typecheck; `already_in_queue` carries the guest's own entry | PRD §6.2 and US-02 ("is shown their existing entry"); decided here so #14 does not edit `http.ts`                                |
+| Coverage               | New line `"src/lib/queue-service/{service-day,http}.ts"` at 90% (the unit-tested files), like auth's                                                         | `testing.md`: each module adds its own threshold line; DB files are integration-only until #17 counts integration coverage       |
 
 ### Files
 
@@ -117,7 +117,7 @@ Checked after the fix: 201 unit tests and 16 integration tests pass, tree clean.
 | `src/lib/queue-service/entries.ts`                  | new         | `QUEUE_ENTRY_COLUMNS`, `compareAndSetStatus`, `loadQueue`; `"server-only"`      |
 | `src/lib/queue-service/entries.integration.test.ts` | new         | Criteria 7–8, including the race test                                           |
 | `src/lib/queue-service/http.ts` + `.test.ts`        | new         | `toHttpError`; criterion 9 (unit, pure)                                         |
-| `src/lib/queue-service/restaurant.ts` + `.test.ts`  | new         | `RESTAURANT_ID`, `restaurantTimeZone(env)`; criterion 10 (unit, pure)           |
+| `src/lib/queue-service/restaurant.ts`               | new         | `RESTAURANT_ID` (constant only)                                                 |
 | `vitest.config.mts`                                 | changed     | Coverage threshold line for the unit-tested queue-service files                 |
 | `docs/plan.md`                                      | changed     | §2.3 HTTP-mapping and service-error record; Status v4, Last updated, change log |
 | `docs/plans/9-queue-schema.md`                      | changed     | This file: TDD commit table, MCP check result                                   |
@@ -166,9 +166,8 @@ dropped in review: no criterion tests them, and the numbers come from the counte
 ### Interfaces (queue-service)
 
 ```ts
-// restaurant.ts (pure)
+// restaurant.ts
 const RESTAURANT_ID: string; // one fixed UUID (AD-2)
-restaurantTimeZone(env?: NodeJS.ProcessEnv): string; // default process.env; throws if missing/invalid
 
 // service-day.ts (pure)
 serviceDayFor(now: Date, timeZone: string): string; // "2026-11-20"
@@ -194,7 +193,9 @@ toHttpError(error: ServiceError): {
 ```
 
 - **`QUEUE_ENTRY_COLUMNS`** is a constant SQL fragment, never built from input; values always go
-  through `$n` parameters. Its aliases make each row already `QueueEntry`-shaped (`pg` returns
+  through `$n` parameters. It uses bare column names, so it is for single-table queries on
+  `queue_entries` (`SELECT`, `UPDATE … RETURNING`, `INSERT … RETURNING`); in a join the names
+  would be ambiguous. Its aliases make each row already `QueueEntry`-shaped (`pg` returns
   `timestamptz` as `Date`, `integer` as `number`), so queries type rows as `db.query<QueueEntry>`
   and no separate mapper function is needed.
 - **`compareAndSetStatus`** sets `status_changed_at = $now`, never `joined_at`. An id that does
@@ -220,21 +221,23 @@ toHttpError(error: ServiceError): {
 
 - `already_in_queue` passes the domain error's `entry` through. It is the caller's own entry
   (found by the session's guest id), so it reveals nothing about another guest, and US-02 asks
-  that the guest "is shown their existing entry".
+  that the guest "is shown their existing entry". Its `joinedAt` / `statusChangedAt` are `Date`s,
+  which `JSON.stringify` turns into ISO strings; how the client reads them is #14's concern.
 - `invalid_party_size` is today the only queue validation code. "Other validation errors → 400
   with field codes" is kept by the `Record`: a new validation code must be added to the map
   (typecheck fails otherwise) and to the field table. Auth form errors (`invalid_email`, …) stay
   in the auth server actions and are not part of this map.
 
-**Change to `docs/plan.md`** (committed right after criterion 9's green step as
+**Change to `docs/plan.md`** (committed after criterion 9's green step and the `RESTAURANT_ID`
+commit, so it describes only code that exists by then, as
 `docs(plan): record HTTP mapping and service errors in §2.3 (#9)`): Status → v4 (#9), Last
 updated → the commit date, a change-log line, and two new §2.3 bullets:
 
 > - **Service errors** (`src/lib/queue-service/errors.ts`, #9): queue-service returns
 >   `ServiceResult<T>`, whose `ServiceError` is a domain `QueueError`, `{ code: "conflict" }`, or
 >   `{ code: "unauthenticated" }`. `compareAndSetStatus` (zero rows → `conflict`), `loadQueue`,
->   and the `QUEUE_ENTRY_COLUMNS` select list live in `entries.ts`; `RESTAURANT_ID` and
->   `restaurantTimeZone()` in `restaurant.ts`; `serviceDayFor` in `service-day.ts`.
+>   and the `QUEUE_ENTRY_COLUMNS` select list live in `entries.ts`; `RESTAURANT_ID` in
+>   `restaurant.ts`; `serviceDayFor` in `service-day.ts`.
 > - **HTTP mapping** (`src/lib/queue-service/http.ts`, #9): `unauthenticated` → 401,
 >   `forbidden` → 403, `not_found` → 404, `invalid_transition` and `conflict` → 409,
 >   `invalid_party_size` → 400 with field codes (`{ partySize: "invalid_party_size" }`).
@@ -249,36 +252,23 @@ Each criterion's text becomes one `it.todo` (verbatim, per `/tdd-issue`) in the 
 one red → green (→ refactor) cycle in issue order. Red reasons are what we expect; each red
 commit quotes the message Vitest and `tsc` actually printed.
 
-| #   | Criterion           | Test file (project)                         | Test idea                                                                                                                                                                                                                                                                                                                                                                                                                                         | Expected red                                                                                                 |
-| --- | ------------------- | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| 1   | Tables              | `schema.integration.test.ts` (integration)  | `information_schema.columns` for `queue_entries` lists the nine §2.2 columns with their types, all `NOT NULL`; one insert per status (`waiting`, `called`, `seated`, `skipped`, `cancelled`) succeeds and `'pending'` fails `23514`; `party_size` 1 and 20 succeed, 0 and 21 fail `23514`; `pg_constraint` shows `queue_counters_pkey` on `(restaurant_id, service_day)` and a duplicate counter row fails `23505`                                | Missing table: 42P01 `relation "queue_entries" does not exist`, or an AssertionError on an empty column list |
-| 2   | Unique number       | `schema.integration.test.ts` (integration)  | Two guests, same restaurant/day/number → second insert rejects with `23505`, constraint `queue_entries_number_key`; same number on another day or restaurant is accepted (control)                                                                                                                                                                                                                                                                | AssertionError: promise resolved instead of rejecting (no constraint yet)                                    |
-| 3   | One active entry    | `schema.integration.test.ts` (integration)  | For `waiting` and for `called`: a second open entry for the same guest/restaurant/day rejects `23505`, constraint `queue_entries_one_active_per_guest`; after updating the first to `seated` / `skipped` / `cancelled`, a new `waiting` entry is accepted. Controls: the guest's `waiting` and `called` entries from yesterday do not block a `waiting` entry today (PRD §4.1 leftovers), and an open entry at another restaurant does not either | AssertionError: promise resolved instead of rejecting (no index yet)                                         |
-| 4   | Service day         | `service-day.test.ts` (unit)                | `America/Los_Angeles`: `2026-11-21T07:59:00Z` (23:59 PST) → `"2026-11-20"`, `2026-11-21T08:00:00Z` (00:00 PST) → `"2026-11-21"`. Other zones, so the machine's own zone cannot satisfy the test: `2026-11-20T16:00:00Z` → `"2026-11-21"` in `Asia/Tokyo` (01:00 JST), `"2026-11-20"` in `UTC` and in Los Angeles                                                                                                                                  | Missing module: `Failed to resolve import "./service-day"` (or similar) and TS2307                           |
-| 5   | UTC vs local date   | `service-day.test.ts` (unit)                | `2026-11-21T03:00:00Z` (UTC already the 21st, 19:00 PST on the 20th) → `"2026-11-20"`                                                                                                                                                                                                                                                                                                                                                             | **Expected to pass on first run** (see below)                                                                |
-| 6   | DST change          | `service-day.test.ts` (unit)                | Spring forward 2026-03-08: `09:59Z` (01:59 PST) and `10:00Z` (03:00 PDT) → `03-08`; the next midnight `2026-03-09T06:59Z` → `03-08`, `07:00Z` → `03-09`. Fall back 2026-11-01: `08:59Z` (01:59 PDT) and `09:00Z` (01:00 PST) → `11-01`; `2026-11-02T07:59Z` → `11-01`, `08:00Z` → `11-02`                                                                                                                                                         | **Expected to pass on first run** (see below)                                                                |
-| 7   | Compare-and-set     | `entries.integration.test.ts` (integration) | (a) `called → seated` with `from: "called"` returns the updated entry, `statusChangedAt = now`, `joinedAt` unchanged; (b) stale: entry is `waiting`, `from: "called"` → `{ code: "conflict" }`, row unchanged (status and `status_changed_at`); (c) the race tests below                                                                                                                                                                          | Missing module: `Failed to resolve import "./entries"` (or similar) and TS2307                               |
-| 8   | Today's entries     | `entries.integration.test.ts` (integration) | Insert entries for yesterday, today (mixed statuses, inserted out of number order), tomorrow, and another restaurant; `loadQueue(db, restaurantId, day)` returns only today's for this restaurant, ordered by number, `toEqual` full `QueueEntry` objects (`serviceDay` is the string `"2026-11-20"`, `joinedAt` a `Date`); `activeQueue`, `partiesAhead`, `nextQueueNumber` from #3 give the expected answers on the result                      | `TypeError: loadQueue is not a function` and TS2305 (`entries.ts` exists after criterion 7)                  |
-| 9   | HTTP mapping        | `http.test.ts` (unit)                       | `it.each` over all eight codes → status; `invalid_party_size` body has `fields.partySize`; `already_in_queue` body has the entry; other bodies are `{ code }` only; 401/403 agree with `requireGuest`'s statuses                                                                                                                                                                                                                                  | Missing module: `Failed to resolve import "./http"` (or similar) and TS2307                                  |
-| 10  | Restaurant settings | `restaurant.test.ts` (unit)                 | `RESTAURANT_ID` is a UUID; `restaurantTimeZone({ RESTAURANT_TIME_ZONE: "America/Los_Angeles" })` → that zone; missing, empty, and `"Mars/Olympus"` each throw an error naming `RESTAURANT_TIME_ZONE`                                                                                                                                                                                                                                              | Missing module: `Failed to resolve import "./restaurant"` (or similar) and TS2307                            |
-
-**Criterion 10 is not in the issue yet.** It comes from the plan review (Q3). So that its
-`it.todo` stays verbatim, the owner adds this line to the end of #9's acceptance criteria before
-the descriptions commit (proposed text):
-
-> - [ ] **Restaurant settings:** `RESTAURANT_ID` is one fixed UUID, and the restaurant time zone
->       is read from `RESTAURANT_TIME_ZONE`: a valid IANA zone is returned, and a missing or
->       invalid value fails with an error that names the variable.
-
-If the owner prefers not to edit the issue, the cycle still runs, with the line above as its todo
-text, and the plan's TDD table marks it "from plan review".
+| #   | Criterion         | Test file (project)                         | Test idea                                                                                                                                                                                                                                                                                                                                                                                                                                         | Expected red                                                                                                 |
+| --- | ----------------- | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| 1   | Tables            | `schema.integration.test.ts` (integration)  | `information_schema.columns` for `queue_entries` lists the nine §2.2 columns with their types, all `NOT NULL`; one insert per status (`waiting`, `called`, `seated`, `skipped`, `cancelled`) succeeds and `'pending'` fails `23514`; `party_size` 1 and 20 succeed, 0 and 21 fail `23514`; `pg_constraint` shows `queue_counters_pkey` on `(restaurant_id, service_day)` and a duplicate counter row fails `23505`                                | Missing table: 42P01 `relation "queue_entries" does not exist`, or an AssertionError on an empty column list |
+| 2   | Unique number     | `schema.integration.test.ts` (integration)  | Two guests, same restaurant/day/number → second insert rejects with `23505`, constraint `queue_entries_number_key`; same number on another day or restaurant is accepted (control)                                                                                                                                                                                                                                                                | AssertionError: promise resolved instead of rejecting (no constraint yet)                                    |
+| 3   | One active entry  | `schema.integration.test.ts` (integration)  | For `waiting` and for `called`: a second open entry for the same guest/restaurant/day rejects `23505`, constraint `queue_entries_one_active_per_guest`; after updating the first to `seated` / `skipped` / `cancelled`, a new `waiting` entry is accepted. Controls: the guest's `waiting` and `called` entries from yesterday do not block a `waiting` entry today (PRD §4.1 leftovers), and an open entry at another restaurant does not either | AssertionError: promise resolved instead of rejecting (no index yet)                                         |
+| 4   | Service day       | `service-day.test.ts` (unit)                | `America/Los_Angeles`: `2026-11-21T07:59:00Z` (23:59 PST) → `"2026-11-20"`, `2026-11-21T08:00:00Z` (00:00 PST) → `"2026-11-21"`. Other zones, so the machine's own zone cannot satisfy the test: `2026-11-20T16:00:00Z` → `"2026-11-21"` in `Asia/Tokyo` (01:00 JST), `"2026-11-20"` in `UTC` and in Los Angeles                                                                                                                                  | Missing module: `Failed to resolve import "./service-day"` (or similar) and TS2307                           |
+| 5   | UTC vs local date | `service-day.test.ts` (unit)                | `2026-11-21T03:00:00Z` (UTC already the 21st, 19:00 PST on the 20th) → `"2026-11-20"`                                                                                                                                                                                                                                                                                                                                                             | **Expected to pass on first run** (see below)                                                                |
+| 6   | DST change        | `service-day.test.ts` (unit)                | Spring forward 2026-03-08: `09:59Z` (01:59 PST) and `10:00Z` (03:00 PDT) → `03-08`; the next midnight `2026-03-09T06:59Z` → `03-08`, `07:00Z` → `03-09`. Fall back 2026-11-01: `08:59Z` (01:59 PDT) and `09:00Z` (01:00 PST) → `11-01`; `2026-11-02T07:59Z` → `11-01`, `08:00Z` → `11-02`                                                                                                                                                         | **Expected to pass on first run** (see below)                                                                |
+| 7   | Compare-and-set   | `entries.integration.test.ts` (integration) | (a) `called → seated` with `from: "called"` returns the updated entry, `statusChangedAt = now`, `joinedAt` unchanged; (b) stale: entry is `waiting`, `from: "called"` → `{ code: "conflict" }`, row unchanged (status and `status_changed_at`); (c) the race tests below                                                                                                                                                                          | Missing module: `Failed to resolve import "./entries"` (or similar) and TS2307                               |
+| 8   | Today's entries   | `entries.integration.test.ts` (integration) | Insert entries for yesterday, today (mixed statuses, inserted out of number order), tomorrow, and another restaurant; `loadQueue(db, restaurantId, day)` returns only today's for this restaurant, ordered by number, `toEqual` full `QueueEntry` objects (`serviceDay` is the string `"2026-11-20"`, `joinedAt` a `Date`); `activeQueue`, `partiesAhead`, `nextQueueNumber` from #3 give the expected answers on the result                      | `TypeError: loadQueue is not a function` and TS2305 (`entries.ts` exists after criterion 7)                  |
+| 9   | HTTP mapping      | `http.test.ts` (unit)                       | `it.each` over all eight codes → status; `invalid_party_size` body has `fields.partySize`; `already_in_queue` body has the entry; other bodies are `{ code }` only; 401/403 agree with `requireGuest`'s statuses                                                                                                                                                                                                                                  | Missing module: `Failed to resolve import "./http"` (or similar) and TS2307                                  |
 
 Integration test data: each test truncates `queue_entries, queue_counters, users` and inserts its
 guests with plain SQL (`INSERT INTO users (email, password_hash) … RETURNING id`), so no bcrypt
 runs. Entries are inserted with explicit `status`, `joined_at`, and `status_changed_at` through a
 small helper in the test file. "This restaurant" and "another restaurant" are UUID constants in
-the test files (criterion 10 comes later in issue order, so the tests do not depend on
-`RESTAURANT_ID`).
+the test files (`RESTAURANT_ID` is added after the criteria, so the tests do not depend on it).
 
 ### Race tests (criterion 7c)
 
@@ -308,6 +298,7 @@ checks the outcome but not the overlap. This case makes `b` wait on `a`'s row lo
 ```ts
 const [a, b] = await Promise.all([pool.connect(), pool.connect()]);
 let aInTransaction = false;
+let pending: Promise<ServiceResult<QueueEntry>> | undefined;
 try {
   const bPid = (await b.query("SELECT pg_backend_pid() AS pid")).rows[0].pid; // before b's update
   await a.query("BEGIN");
@@ -315,13 +306,14 @@ try {
   expect((await compareAndSetStatus(a, { id, from: "called", to: "seated", now: t1 })).ok).toBe(
     true,
   );
-  const pending = compareAndSetStatus(b, { id, from: "called", to: "cancelled", now: t2 });
+  pending = compareAndSetStatus(b, { id, from: "called", to: "cancelled", now: t2 });
   await waitUntilBlocked(pool, bPid, { timeoutMs: 5000 }); // polls pg_stat_activity.wait_event_type = 'Lock'
   await a.query("COMMIT");
   aInTransaction = false;
   expect(await pending).toEqual({ ok: false, error: { code: "conflict" } });
 } finally {
   if (aInTransaction) await a.query("ROLLBACK");
+  await pending?.catch(() => {}); // let b's update settle before b goes back to the pool
   a.release();
   b.release();
 }
@@ -365,15 +357,16 @@ Issue order. Commit scopes: `db` for the migration criteria, `queue-service` for
 1. `docs(explore): findings for queue schema, service day, and shared helpers (#9)`
 2. `docs(plan): plan queue schema, service day, and shared helpers (#9)`
 3. `docs(plan): address plan review round 1 (#9)` (this revision)
-4. `test(queue-service): add test descriptions from issue (#9)`: ten `it.todo` in five files
+4. `test(queue-service): add test descriptions from issue (#9)`: nine `it.todo` in four files
 5. Criteria 1–3: `test(db): [red] …` → `feat(db): [green] …`. Each green grows `003_queue.sql`,
    runs the local test-database reset first, and says so in its body.
 6. After criterion 3's green: migrate the dev database and run the MCP check (below)
 7. Criterion 4: red → green; criteria 5–6: first-run handling above
 8. Criteria 7–8: red → green (→ refactor)
-9. Criterion 9: red → green, then `docs(plan): record HTTP mapping and service errors in §2.3 (#9)`
-10. Criterion 10: red → green
-11. `test(queue-service): gate coverage for service-day, restaurant, and http (#9)`
+9. Criterion 9: red → green
+10. `chore(queue-service): add RESTAURANT_ID constant (#9)`, then
+    `docs(plan): record HTTP mapping and service errors in §2.3 (#9)`
+11. `test(queue-service): gate coverage for service-day and http (#9)`
 12. From-empty run (below), then `docs(plan): record TDD commits (#9)`: criteria → SHA table
     here, in #3's format
 
@@ -445,7 +438,7 @@ An independent review found six blocking problems; all are fixed above.
 
 | Item                                                                                                   | Change                                                                                                                            |
 | ------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------- |
-| Shared select list and `RESTAURANT_ID` were private or missing, so #14 and #15 would both edit #9 code | `QUEUE_ENTRY_COLUMNS` and `RESTAURANT_ID` exported; `restaurantTimeZone()` added as criterion 10                                  |
+| Shared select list and `RESTAURANT_ID` were private or missing, so #14 and #15 would both edit #9 code | `QUEUE_ENTRY_COLUMNS` and `RESTAURANT_ID` exported (time-zone reader: see round 2)                                                |
 | Criterion 3 did not check that yesterday's entry leaves the guest free to join                         | Controls for a leftover `waiting` / `called` entry and for another restaurant                                                     |
 | Criterion 1 did not show that all five states are accepted                                             | One insert per state                                                                                                              |
 | Service-day tests could pass with an implementation that ignores `timeZone` on this LA machine         | Tokyo / UTC cases in criterion 4, system-local mutant, `TZ=` runs                                                                 |
@@ -461,10 +454,18 @@ recorded in plan §2.3. Not taken: a separate `toQueueEntry` mapper, because the
 already produce `QueueEntry`-shaped rows (see Interfaces).
 
 Decisions on the open questions (owner may override): Q1 first-run passes handled as above; Q2
-one growing `003_queue.sql` with the reset and a from-empty run; Q3 `RESTAURANT_ID` and the time
-zone reader in #9; Q4 `restaurant_id uuid` with no `restaurants` table.
+one growing `003_queue.sql` with the reset and a from-empty run; Q3 `RESTAURANT_ID` in #9 (the
+time-zone reader: see round 2); Q4 `restaurant_id uuid` with no `restaurants` table.
 
-## Open question for the owner
+## Plan review (round 2)
 
-- Add criterion 10 ("Restaurant settings", text above) to issue #9 before the descriptions
-  commit, so its `it.todo` is verbatim? Claude does not edit the issue.
+One blocking item: the planned criterion 10 (`restaurantTimeZone()`) is not in the issue, and
+`/tdd-issue` writes one verbatim `it.todo` per issue criterion and adds no behavior the criteria
+do not ask for. Decision (not editing the issue; the owner may still choose otherwise): criterion
+10 and the reader are dropped from #9 and move to #14, or to whichever of #14/#15 starts first.
+`RESTAURANT_ID` stays as a constant.
+
+Nits taken: the `docs/plan.md` bullets are committed only after the code they describe exists;
+the forced-overlap race test waits for `b`'s pending update to settle before releasing `b`;
+`QUEUE_ENTRY_COLUMNS` is noted as single-table only; the `already_in_queue` entry's `Date`s
+JSON-encode to ISO strings, left to #14.
