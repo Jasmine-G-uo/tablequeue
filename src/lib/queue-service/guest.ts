@@ -1,6 +1,6 @@
 import "server-only";
 import { withTransaction, type Database } from "@/lib/db/pool";
-import type { QueueEntry } from "@/lib/queue/queue";
+import { validatePartySize, type QueueEntry } from "@/lib/queue/queue";
 import { QUEUE_ENTRY_COLUMNS } from "./entries";
 import type { ServiceResult } from "./errors";
 import { RESTAURANT_ID } from "./restaurant";
@@ -22,6 +22,8 @@ export async function joinQueue(
   db: Database,
   input: JoinInput,
 ): Promise<ServiceResult<QueueEntry>> {
+  const partySize = validatePartySize(input.partySize);
+  if (!partySize.ok) return partySize;
   const entry = await withTransaction(db, async (tx) => {
     const counter = await tx.query<{ last_number: number }>(
       `INSERT INTO queue_counters (restaurant_id, service_day, last_number) VALUES ($1, $2, 1)
@@ -39,7 +41,7 @@ export async function joinQueue(
       [
         RESTAURANT_ID,
         input.guestId,
-        input.partySize,
+        partySize.value,
         input.serviceDay,
         counter.rows[0].last_number,
         input.now,
