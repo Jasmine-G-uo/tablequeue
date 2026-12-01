@@ -301,3 +301,52 @@ mutant; the v1 diff uses PR #18's head; 02–06 are cropped; a second `git workt
 taken now and 07's caption gives its real timing. Decisions: the `docker exec` allow rule is
 deferred in favor of a `db:reset-test` follow-up; v2 runs on #14 criteria 8–11 after the design is
 chosen. Task 2's notes 11–20 joined groups B, C, D, H, I, J, and a new group L.
+
+## Build review (rounds 2 and 3)
+
+Round 2 found two blocking items, both fixed in `07c3fec`: the headless section did not list the
+grants that v2's own commands need (`npx npm@11.19.1 ci`, `npx npm@11.19.1 install`, `TZ=UTC
+npx vitest`), and step 0.4 stopped on optional plan lists. Its nits were taken: the pin form went
+into `testing.md` (`9d14693`), and 05 and 06 were retaken with v2. A professional pass followed:
+the notes became curated finding tables, non-English excerpts became marked translations, and
+environment trivia was removed (`6931473`, `9ca7aa0`, `ae12f78`). Round 3 checked everything
+against the HW5 and Project 3 assignments and issue #12. Its three fixes (the retrospective's
+overclaim and length, and the wording of the denial reasons) and its nits (a `v2-checks.md`
+record, CHANGELOG alignment, README links) went into the `docs/hw5` and CHANGELOG commits below.
+
+## Implementation and verification (pull request 2)
+
+| Step                                | Commits                                    |
+| ----------------------------------- | ------------------------------------------ |
+| Explore                             | `5563153`                                  |
+| Plan and plan review                | `dedef08`, `b5c753b`, `6a51db0`            |
+| v1 text kept                        | `8ce65f4`                                  |
+| Skill v2                            | `1a81297`, review fix `07c3fec`            |
+| CHANGELOG                           | `d6c7882`, `6931473`, `77f2bf7`            |
+| `mcp.md`, `testing.md`, `CLAUDE.md` | `bb740d3`, `9d14693`, `9ca7aa0`            |
+| Plan wording                        | `ae12f78`                                  |
+| HW5 records                         | `8e3a31e`, `1c23003`, `3c5caac`, `ac302a1` |
+
+Verification, as planned:
+
+| #   | Check                                     | Result                                                                                                         |
+| --- | ----------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| 1   | Self-check before every commit            | Pass: lint, format check, typecheck, 201 unit tests. No code changed, so integration tests were not run        |
+| 2   | `v1.md` against PR #18's head             | Identical to `SKILL.md` at `dca99e3`, still #18's head                                                         |
+| 3   | Every adopted row appears in v2           | Checked by the reviewer against `SKILL.md`, `first-run-pass.md`, and `database.md`                             |
+| 4   | Comprehension questions                   | 7 of 7 match v2 ([v2-checks.md](../hw5/v2-checks.md))                                                          |
+| 5   | No-argument run and argument substitution | Asks for the issue number and changes nothing; `$ARGUMENTS` / `$0` / `$1` behave as recorded in `v2-checks.md` |
+| 6   | `/` menu                                  | One `/tdd-issue`, v2's description and hint (screenshots 05, 06)                                               |
+| 7   | Privacy scan                              | Clean: no home paths or personal names; repository-slug links kept, as in `docs/hw4`                           |
+| 8   | Relative links and anchors                | 0 broken (scripted), across the CHANGELOG, this plan, `CLAUDE.md`, and `docs/hw5`                              |
+| 9   | Retrospective length                      | 956 words                                                                                                      |
+
+Differences from the plan:
+
+- `SKILL.md` is 228 lines, over the ~200 target, with the first-run-pass and database procedures
+  moved to supporting files as the size rule allowed; the rest is the headless grants example.
+- v2 shows `$ARGUMENTS` and explains how to read it instead of embedding `$0`, because an argument
+  that is not given stays as literal text.
+- `CLAUDE.md` and `testing.md` gained a line each (v2's arguments, the pin form), which the plan had
+  not listed.
+- v2 has not yet run on a real issue; its first run is planned for #14 criteria 8–11.
