@@ -36,6 +36,46 @@ A change that touches auth, data access, or user input is done only when:
   the app needs is listed with a placeholder in `.env.example`, and a human copies it to
   `.env.local` and fills it in.
 - CI uses throwaway values set in the workflow file, never production secrets.
+- Vercel holds the deployed values: `AUTH_SECRET` (a different value for Preview and
+  Production) and the Neon variables are Sensitive (write-only).
+
+## Secrets detection gate
+
+GitHub secret scanning with **push protection** is enabled on the repository. A push that
+contains a detected secret (provider tokens such as cloud, GitHub, or database-provider keys) is
+rejected before it reaches GitHub. That is our equivalent of a pre-commit secrets check, and it
+covers every contributor and tool, including Claude Code. Bypassing a block needs a stated reason
+and is visible to the owner.
+
+![Secret scanning and push protection enabled](img/secret-scanning.png)
+
+<!-- Screenshot pending: the owner adds docs/claude/img/secret-scanning.png. -->
+
+It only detects known patterns. A random `AUTH_SECRET` or a hand-built `postgres://` URL may not
+match, so the other layers still apply: `.env*` is git-ignored, Claude cannot read env files,
+real values live only in `.env.local` and Vercel, and CI uses throwaway values.
+
+## Preview databases
+
+Each preview deployment gets its own Neon branch, `preview/<git-branch>`, copied from the
+default (production) branch. Unmerged code therefore never reads or writes live data, but it can
+read a **copy** of production data as of the branch's creation, including guest emails and
+password hashes. We accept this at our scope (one restaurant, few real users).
+
+- The migrate step refuses to run a preview build when `PRODUCTION_DATABASE_HOST` is unset or
+  names the target host, so a preview that has not yet received its own branch's URL fails
+  instead of migrating production. Redeploy it once Neon has injected the branch.
+- The owner deletes a PR's `preview/<git-branch>` branch in Neon after the PR merges. This keeps
+  the copy short-lived and stays within the Neon Free branch limit.
+
+**Who can open a preview: TBD (owner).** The options are:
+
+- **Keep Vercel Authentication on** (the default). Only the owner can open previews. The partner
+  reviews code and CI, and the owner runs the preview checks and posts the evidence. The copied
+  data stays private.
+- **Turn it off for previews** (Vercel → Settings → Deployment Protection). Anyone with the link,
+  including the partner, can open a preview, see what it shows from the copied data, and
+  register on it.
 
 ## Guardrails are layered
 
