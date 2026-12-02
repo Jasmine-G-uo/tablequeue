@@ -6,7 +6,9 @@ import { testDatabaseUrl } from "../test/env";
 import { migrate } from "./migrate.mjs";
 
 // Each run migrates a throwaway schema, so it starts from nothing without touching the shared
-// test tables that the other integration files use.
+// test tables that the other integration files use. The schema name is interpolated into SQL
+// below because identifiers can't be bound as parameters; it is a constant generated here from
+// a UUID (letters, digits, underscores), never input.
 const schema = `migrate_race_${randomUUID().replaceAll("-", "")}`;
 const pool = createTestPool();
 
