@@ -20,11 +20,14 @@ export function GuestQueueView({
   join,
   cancel,
   signOut,
+  greeting = null,
 }: {
   status: GuestStatus;
   join: JoinAction;
   cancel: CancelAction;
   signOut: () => Promise<void>;
+  /** The guest's name for "Hi, <name>" (src/lib/guest-ui/greeting.ts), or null for none. */
+  greeting?: string | null;
 }) {
   const { entry } = status;
   const current = entry?.status ?? null;
@@ -42,7 +45,7 @@ export function GuestQueueView({
   }
 
   return (
-    <PhoneShell signOut={signOut} surface={surfaceFor(current)}>
+    <PhoneShell signOut={signOut} surface={surfaceFor(current)} greeting={greeting}>
       {/* One region at a fixed position outside the branches, so it is never remounted. */}
       <StatusAnnouncer
         status={current}

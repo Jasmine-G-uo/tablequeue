@@ -76,6 +76,13 @@ export default defineConfig({
           branches: 90,
           statements: 90,
         },
+        // The guest greeting's rule (#14, the owner's rule).
+        "src/lib/guest-ui/greeting.ts": {
+          lines: 90,
+          functions: 90,
+          branches: 90,
+          statements: 90,
+        },
       },
     },
   },
