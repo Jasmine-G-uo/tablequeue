@@ -1,0 +1,23 @@
+# DBHub config for the read-only PostgreSQL MCP server (see docs/claude/mcp.md).
+#
+# DBHub hot-reloads this file while it runs: changing `readonly` below takes effect at once,
+# without a restart or prompt. Treat any change here as a reviewed change. Claude Code's Edit
+# tool is denied on this file (.claude/settings.json).
+#
+# No credentials here: DSN comes from .mcp.json, which takes it from the MCP_DATABASE_URL shell
+# variable or falls back to the local Docker database.
+
+[[sources]]
+id = "local"
+description = "TableQueue local development database (Docker, port 5433)"
+dsn = "${DSN}"
+
+[[tools]]
+name = "execute_sql"
+source = "local"
+readonly = true
+max_rows = 200
+
+[[tools]]
+name = "search_objects"
+source = "local"

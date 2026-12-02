@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "tablequeue-db": {
+      "type": "stdio",
+      "command": "npx",
+      "args": ["-y", "@bytebase/dbhub@2.1.0", "--config", "db/dbhub.toml"],
+      "env": {
+        "DSN": "${MCP_DATABASE_URL:-postgres://tablequeue:tablequeue@localhost:5433/tablequeue}"
+      }
+    }
+  }
+}
