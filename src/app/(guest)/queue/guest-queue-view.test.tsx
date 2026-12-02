@@ -198,6 +198,38 @@ describe("GuestQueueView", () => {
     });
   });
 
+  describe("**Access:** A visitor who is not signed in is sent to sign-in (401 for actions), and staff get 403 on guest pages and actions.", () => {
+    const signedOut = { status: 401, body: { code: "unauthenticated" } };
+
+    function expectSignedOutMessage() {
+      expect(
+        screen.getByText("You've been signed out. Sign in again to see your place."),
+      ).toBeVisible();
+      expect(screen.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/sign-in");
+    }
+
+    it("tells a guest whose session ended while joining to sign in again", async () => {
+      join.mockResolvedValue(signedOut);
+      renderView({ entry: null, partiesAhead: null });
+
+      await userEvent.type(screen.getByLabelText(copy.partySizeLabel), "2");
+      await userEvent.click(screen.getByRole("button", { name: copy.joinButton }));
+
+      await screen.findByRole("link", { name: "Sign in" });
+      expectSignedOutMessage();
+    });
+
+    it("tells a guest whose session ended while leaving to sign in again", async () => {
+      cancel.mockResolvedValue(signedOut);
+      renderView({ entry: entry({ status: "waiting" }), partiesAhead: 1 });
+
+      await userEvent.click(screen.getByRole("button", { name: copy.leaveButton }));
+
+      await screen.findByRole("link", { name: "Sign in" });
+      expectSignedOutMessage();
+    });
+  });
+
   it.todo(
     "**Labels:** Every form control on the guest pages has a label and can be used with the keyboard.",
   );

@@ -138,7 +138,34 @@ describe("guest queue actions", () => {
     });
   });
 
-  it.todo(
-    "**Access:** A visitor who is not signed in is sent to sign-in (401 for actions), and staff get 403 on guest pages and actions.",
-  );
+  describe("**Access:** A visitor who is not signed in is sent to sign-in (401 for actions), and staff get 403 on guest pages and actions.", () => {
+    const actions = [
+      ["joinAction", () => joinAction(undefined, form({ partySize: "2" }))],
+      [
+        "cancelAction",
+        () => cancelAction(undefined, form({ entryId: ENTRY_ID, expectedStatus: "waiting" })),
+      ],
+    ] as const;
+
+    it.each(actions)(
+      "%s answers a visitor who is not signed in with 401 and does nothing",
+      async (_name, run) => {
+        auth.mockResolvedValue(null);
+
+        expect(await run()).toEqual({ status: 401, body: { code: "unauthenticated" } });
+        expect(joinQueue).not.toHaveBeenCalled();
+        expect(cancelEntry).not.toHaveBeenCalled();
+        expect(refresh).not.toHaveBeenCalled();
+      },
+    );
+
+    it.each(actions)("%s answers staff with 403 and does nothing", async (_name, run) => {
+      auth.mockResolvedValue({ user: { id: GUEST_ID, role: "staff" } });
+
+      expect(await run()).toEqual({ status: 403, body: { code: "forbidden" } });
+      expect(joinQueue).not.toHaveBeenCalled();
+      expect(cancelEntry).not.toHaveBeenCalled();
+      expect(refresh).not.toHaveBeenCalled();
+    });
+  });
 });

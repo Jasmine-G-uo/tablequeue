@@ -11,6 +11,11 @@ const signOutAction = vi.fn();
 const GuestQueueView = vi.fn<(props: object) => null>(() => null);
 const StatusPoller = vi.fn<(props: object) => null>(() => null);
 const pool = { name: "test pool" };
+// Like Next's redirect(), it never returns: it throws the redirect signal.
+const redirect = vi.fn((url: string) => {
+  throw new Error(`NEXT_REDIRECT ${url}`);
+});
+vi.mock("next/navigation", () => ({ redirect }));
 vi.mock("@/auth", () => ({ auth }));
 vi.mock("@/lib/db/pool", () => ({ getPool: () => pool }));
 vi.mock("@/lib/queue-service/guest", () => ({ guestStatus }));
@@ -81,6 +86,24 @@ describe("guest queue page", () => {
       await renderGuestQueue();
 
       expect(StatusPoller).toHaveBeenCalledOnce();
+    });
+  });
+
+  describe("**Access:** A visitor who is not signed in is sent to sign-in (401 for actions), and staff get 403 on guest pages and actions.", () => {
+    it.each([
+      ["a visitor who is not signed in", null, "/sign-in"],
+      ["staff", { user: { id: GUEST_ID, role: "staff" } }, "/forbidden"],
+    ])("sends %s away without reading any queue data", async (_who, session, url) => {
+      auth.mockResolvedValue(session);
+      redirect.mockImplementation((to: string) => {
+        throw new Error(`NEXT_REDIRECT ${to}`);
+      });
+
+      await expect(renderGuestQueue()).rejects.toThrow(`NEXT_REDIRECT ${url}`);
+
+      expect(redirect).toHaveBeenCalledWith(url);
+      expect(guestStatus).not.toHaveBeenCalled();
+      expect(GuestQueueView).not.toHaveBeenCalled();
     });
   });
 });
