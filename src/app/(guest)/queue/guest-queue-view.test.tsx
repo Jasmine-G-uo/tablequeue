@@ -166,6 +166,38 @@ describe("GuestQueueView", () => {
     });
   });
 
+  describe("**Cancel race:** If staff seat or skip the entry at the same moment the guest cancels it, exactly one succeeds and the other fails with `conflict`.", () => {
+    it.each([
+      ["conflict", 409, "Your place just changed. Here's where it stands now."],
+      ["not_found", 404, "That place in line isn't yours or no longer exists. Here's your status."],
+      ["invalid_transition", 409, "Your visit has already ended, so there's nothing to leave."],
+    ] as const)(
+      "shows the %s message above the Leave button when the cancel is refused",
+      async (code, status, message) => {
+        cancel.mockResolvedValue({ status, body: { code } });
+        renderView({ entry: entry({ status: "called" }), partiesAhead: null });
+        const button = screen.getByRole("button", { name: copy.leaveButton });
+
+        await userEvent.click(button);
+
+        const shown = await screen.findByText(message);
+        expect(shown).toBeVisible();
+        // Above the button: the message comes first in document order.
+        expect(
+          shown.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING,
+        ).toBeTruthy();
+      },
+    );
+
+    it("shows no message before the guest tries to leave", () => {
+      renderView({ entry: entry({ status: "waiting" }), partiesAhead: 1 });
+
+      for (const message of Object.values(copy.cancelRefused)) {
+        expect(screen.queryByText(message)).not.toBeInTheDocument();
+      }
+    });
+  });
+
   it.todo(
     "**Labels:** Every form control on the guest pages has a label and can be used with the keyboard.",
   );

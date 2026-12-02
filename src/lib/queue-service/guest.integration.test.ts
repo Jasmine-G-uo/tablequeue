@@ -9,7 +9,7 @@ import {
   truncate,
   waitForLockWaiters,
 } from "../../../test/db";
-import { loadQueue } from "./entries";
+import { compareAndSetStatus, loadQueue } from "./entries";
 import { cancelEntry, guestStatus, joinQueue } from "./guest";
 import { RESTAURANT_ID } from "./restaurant";
 
@@ -510,7 +510,126 @@ describe("guest queue service (PostgreSQL)", () => {
       expect(await loadQueue(pool, RESTAURANT_ID, DAY)).toEqual([own]);
     });
   });
-  it.todo(
-    "**Cancel race:** If staff seat or skip the entry at the same moment the guest cancels it, exactly one succeeds and the other fails with `conflict`.",
-  );
+  describe("**Cancel race:** If staff seat or skip the entry at the same moment the guest cancels it, exactly one succeeds and the other fails with `conflict`.", () => {
+    // The staff side is the #9 compare-and-set helper, so this does not wait for #15 (Delivery).
+    async function calledEntry() {
+      const guestId = await insertGuest(pool);
+      const entry = await insertEntry(pool, {
+        guestId,
+        serviceDay: DAY,
+        number: 1,
+        status: "called",
+      });
+      return { guestId, entry };
+    }
+    const cancelAsShown = (guestId: string, entryId: string) =>
+      cancelEntry(pool, { guestId, entryId, expectedStatus: "called", now: T2, serviceDay: DAY });
+
+    it.each(["seated", "skipped"] as const)(
+      "lets exactly one of the guest's cancel and staff's %s win when both are sent together",
+      async (to) => {
+        const { guestId, entry } = await calledEntry();
+        const staff = () =>
+          compareAndSetStatus(pool, { id: entry.id, from: "called", to, now: T2 });
+
+        const [guest, staffResult] = await Promise.all([cancelAsShown(guestId, entry.id), staff()]);
+
+        const conflict = { ok: false, error: { code: "conflict" } };
+        const winner = guest.ok ? "cancelled" : to;
+        expect(guest.ok ? staffResult : guest).toEqual(conflict);
+        expect(guest.ok || staffResult.ok).toBe(true);
+        expect(await loadQueue(pool, RESTAURANT_ID, DAY)).toEqual([
+          { ...entry, status: winner, statusChangedAt: T2 },
+        ]);
+      },
+    );
+
+    it("gives the guest conflict when their cancel waits on staff's uncommitted seat", async () => {
+      const { guestId, entry } = await calledEntry();
+      const pids = await backendPids(pool);
+      const staff = await blockerPool.connect();
+      let cancel: ReturnType<typeof cancelAsShown> | undefined;
+      try {
+        await staff.query("BEGIN");
+        await compareAndSetStatus(staff, { id: entry.id, from: "called", to: "seated", now: T1 });
+        cancel = cancelAsShown(guestId, entry.id);
+        await waitForLockWaiters(pool, { pids, count: 1, timeoutMs: 5000 });
+        await staff.query("COMMIT");
+      } finally {
+        await staff.query("ROLLBACK"); // no-op after COMMIT; frees the cancel if the wait failed
+        staff.release();
+      }
+
+      expect(await cancel).toEqual({ ok: false, error: { code: "conflict" } });
+      expect(await loadQueue(pool, RESTAURANT_ID, DAY)).toEqual([
+        { ...entry, status: "seated", statusChangedAt: T1 },
+      ]);
+    });
+
+    it("gives the guest conflict, not invalid_transition, when staff seated the entry before the guest's cancel arrived", async () => {
+      const { guestId, entry } = await calledEntry();
+      await compareAndSetStatus(pool, { id: entry.id, from: "called", to: "seated", now: T1 });
+
+      expect(await cancelAsShown(guestId, entry.id)).toEqual({
+        ok: false,
+        error: { code: "conflict" },
+      });
+      expect(await loadQueue(pool, RESTAURANT_ID, DAY)).toEqual([
+        { ...entry, status: "seated", statusChangedAt: T1 },
+      ]);
+    });
+
+    it("gives staff conflict when the guest's cancel landed first", async () => {
+      const { guestId, entry } = await calledEntry();
+      await cancelAsShown(guestId, entry.id);
+
+      expect(
+        await compareAndSetStatus(pool, { id: entry.id, from: "called", to: "skipped", now: T2 }),
+      ).toEqual({ ok: false, error: { code: "conflict" } });
+    });
+
+    it("keeps invalid_transition when the shown status is the entry's final status", async () => {
+      const guestId = await insertGuest(pool);
+      const entry = await insertEntry(pool, {
+        guestId,
+        serviceDay: DAY,
+        number: 1,
+        status: "seated",
+      });
+
+      const result = await cancelEntry(pool, {
+        guestId,
+        entryId: entry.id,
+        expectedStatus: "seated",
+        now: T2,
+        serviceDay: DAY,
+      });
+
+      expect(result).toEqual({
+        ok: false,
+        error: { code: "invalid_transition", from: "seated", to: "cancelled" },
+      });
+    });
+
+    it.each([
+      ["an unknown status", "bogus"],
+      ["null", null],
+      ["a number", 42],
+    ])("treats %s as no shown status, never a server error", async (_case, expectedStatus) => {
+      const { guestId, entry } = await calledEntry();
+
+      const result = await cancelEntry(pool, {
+        guestId,
+        entryId: entry.id,
+        expectedStatus,
+        now: T2,
+        serviceDay: DAY,
+      });
+
+      expect(result).toEqual({
+        ok: true,
+        value: { ...entry, status: "cancelled", statusChangedAt: T2 },
+      });
+    });
+  });
 });

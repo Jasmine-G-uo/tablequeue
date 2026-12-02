@@ -123,6 +123,21 @@ describe("guest queue actions", () => {
     });
   });
 
+  describe("**Cancel race:** If staff seat or skip the entry at the same moment the guest cancels it, exactly one succeeds and the other fails with `conflict`.", () => {
+    it("returns 409 conflict for a lost race and refreshes the page to show the entry as it is now", async () => {
+      auth.mockResolvedValue({ user: { id: GUEST_ID, role: "guest" } });
+      cancelEntry.mockResolvedValue({ ok: false, error: { code: "conflict" } });
+
+      const state = await cancelAction(
+        undefined,
+        form({ entryId: ENTRY_ID, expectedStatus: "called" }),
+      );
+
+      expect(state).toEqual({ status: 409, body: { code: "conflict" } });
+      expect(refresh).toHaveBeenCalledOnce();
+    });
+  });
+
   it.todo(
     "**Access:** A visitor who is not signed in is sent to sign-in (401 for actions), and staff get 403 on guest pages and actions.",
   );
