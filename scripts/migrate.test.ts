@@ -123,3 +123,70 @@ describe("migrationTarget: preview guard (a preview build never migrates product
     expect(target.url).toBe(PROD_DIRECT);
   });
 });
+
+describe("migrationTarget: the guard covers every non-production Vercel build", () => {
+  it("refuses a Vercel build whose VERCEL_ENV is unset", () => {
+    expect(() =>
+      migrationTarget({
+        VERCEL: "1",
+        DATABASE_URL_UNPOOLED: PROD_DIRECT,
+        PRODUCTION_DATABASE_HOST: PROD_HOST,
+      }),
+    ).toThrow(/build stopped/);
+    expect(() => migrationTarget({ VERCEL: "1", DATABASE_URL_UNPOOLED: PREVIEW_DIRECT })).toThrow(
+      /build stopped/,
+    );
+  });
+
+  it("refuses a development build against the production host or without the variable", () => {
+    const development = { VERCEL: "1", VERCEL_ENV: "development" };
+    expect(() =>
+      migrationTarget({
+        ...development,
+        DATABASE_URL_UNPOOLED: PROD_DIRECT,
+        PRODUCTION_DATABASE_HOST: PROD_HOST,
+      }),
+    ).toThrow(/build stopped/);
+    expect(() =>
+      migrationTarget({ ...development, DATABASE_URL_UNPOOLED: PREVIEW_DIRECT }),
+    ).toThrow(/build stopped/);
+  });
+
+  it("treats VERCEL_ENV without VERCEL as a Vercel build", () => {
+    expect(() => migrationTarget({ VERCEL_ENV: "preview", DATABASE_URL: PROD_POOLED })).toThrow(
+      /DATABASE_URL_UNPOOLED/,
+    );
+    expect(() =>
+      migrationTarget({ VERCEL_ENV: "preview", DATABASE_URL_UNPOOLED: PROD_DIRECT }),
+    ).toThrow(/build stopped/);
+  });
+
+  it("refuses a PRODUCTION_DATABASE_HOST that is not a bare host name, without echoing it", () => {
+    for (const value of [PROD_DIRECT, `${PROD_HOST}:5432`, `${PROD_HOST}/neondb`]) {
+      let message = "";
+      try {
+        migrationTarget({
+          VERCEL: "1",
+          VERCEL_ENV: "preview",
+          DATABASE_URL_UNPOOLED: PREVIEW_DIRECT,
+          PRODUCTION_DATABASE_HOST: value,
+        });
+      } catch (error) {
+        message = (error as Error).message;
+      }
+      expect(message).toMatch(/PRODUCTION_DATABASE_HOST must be a bare host name/);
+      expect(message).not.toContain(value);
+      expect(message).not.toContain("s3cret-pw");
+    }
+  });
+
+  it("still lets a production build migrate without PRODUCTION_DATABASE_HOST", () => {
+    const target = migrationTarget({
+      VERCEL: "1",
+      VERCEL_ENV: "production",
+      DATABASE_URL_UNPOOLED: PROD_DIRECT,
+      PRODUCTION_DATABASE_HOST: PROD_DIRECT,
+    });
+    expect(target.url).toBe(PROD_DIRECT);
+  });
+});
