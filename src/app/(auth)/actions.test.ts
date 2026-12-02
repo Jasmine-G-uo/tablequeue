@@ -45,6 +45,29 @@ describe("A visitor can register with an email and a password; the new account h
   });
 });
 
+// Issue #14 moves the signed-in guest's landing from the /account placeholder to /queue.
+describe("**Access:** A visitor who is not signed in is sent to sign-in (401 for actions), and staff get 403 on guest pages and actions.", () => {
+  it("sends a guest who signs in to the queue page", async () => {
+    await signInAction(undefined, form("ann@example.com", "correct-horse"));
+
+    expect(signIn).toHaveBeenCalledWith(
+      "credentials",
+      expect.objectContaining({ redirectTo: "/queue" }),
+    );
+  });
+
+  it("sends a newly registered guest to the queue page", async () => {
+    registerGuest.mockResolvedValue({ ok: true, value: { id: "u1", role: "guest" } });
+
+    await registerAction(undefined, form("ann@example.com", "correct-horse"));
+
+    expect(signIn).toHaveBeenCalledWith(
+      "credentials",
+      expect.objectContaining({ redirectTo: "/queue" }),
+    );
+  });
+});
+
 describe("Sign-in succeeds with correct credentials and fails with the single code `invalid_credentials` for both a wrong password and an unknown email.", () => {
   it("shows the one generic message when Auth.js rejects the credentials", async () => {
     signIn.mockRejectedValue(new AuthError("CredentialsSignin"));
