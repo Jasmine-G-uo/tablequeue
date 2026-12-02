@@ -10,7 +10,7 @@ import {
   waitForLockWaiters,
 } from "../../../test/db";
 import { loadQueue } from "./entries";
-import { joinQueue } from "./guest";
+import { guestStatus, joinQueue } from "./guest";
 import { RESTAURANT_ID } from "./restaurant";
 
 const pool = createTestPool();
@@ -265,6 +265,60 @@ describe("guest queue service (PostgreSQL)", () => {
       ]);
     });
   });
+
+  describe("**Status page:** With no active entry, the page shows the join form; with one, it shows the queue number, party size, status, and (while `waiting`) parties ahead.", () => {
+    it("returns only the guest's own waiting entry and the waiting parties ahead of it", async () => {
+      const guestId = await insertGuest(pool);
+      const other = await insertGuest(pool);
+      // Yesterday's leftover entry of the same guest is expired and ignored (PRD §4.1).
+      await insertEntry(pool, { guestId, serviceDay: YESTERDAY, number: 1, status: "waiting" });
+      await insertEntry(pool, { guestId: other, serviceDay: DAY, number: 1, status: "waiting" });
+      await insertEntry(pool, { guestId: other, serviceDay: DAY, number: 2, status: "called" });
+      await insertEntry(pool, { guestId: other, serviceDay: DAY, number: 3, status: "seated" });
+      await insertEntry(pool, { guestId: other, serviceDay: DAY, number: 4, status: "cancelled" });
+      const own = await insertEntry(pool, {
+        guestId,
+        serviceDay: DAY,
+        number: 5,
+        status: "waiting",
+      });
+      await insertEntry(pool, { guestId: other, serviceDay: DAY, number: 6, status: "waiting" });
+
+      // Only number 1 counts: called and final entries are not ahead (PRD §4.3).
+      expect(await guestStatus(pool, { guestId, serviceDay: DAY })).toEqual({
+        entry: own,
+        partiesAhead: 1,
+      });
+    });
+
+    it("returns a called entry with no parties-ahead count", async () => {
+      const guestId = await insertGuest(pool);
+      const own = await insertEntry(pool, {
+        guestId,
+        serviceDay: DAY,
+        number: 2,
+        status: "called",
+      });
+
+      expect(await guestStatus(pool, { guestId, serviceDay: DAY })).toEqual({
+        entry: own,
+        partiesAhead: null,
+      });
+    });
+
+    it("returns no entry for a guest whose only entry is yesterday's or another guest's", async () => {
+      const guestId = await insertGuest(pool);
+      const other = await insertGuest(pool);
+      await insertEntry(pool, { guestId, serviceDay: YESTERDAY, number: 3, status: "waiting" });
+      await insertEntry(pool, { guestId: other, serviceDay: DAY, number: 1, status: "waiting" });
+
+      expect(await guestStatus(pool, { guestId, serviceDay: DAY })).toEqual({
+        entry: null,
+        partiesAhead: null,
+      });
+    });
+  });
+
   it.todo(
     "**Cancel:** A guest can cancel their own active entry while it is `waiting` or `called`; it becomes `cancelled`, and if it was `waiting` every waiting entry behind it has one fewer party ahead.",
   );

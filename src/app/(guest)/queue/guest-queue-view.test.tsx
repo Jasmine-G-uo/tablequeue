@@ -1,10 +1,80 @@
-import { describe, it } from "vitest";
+// @vitest-environment jsdom
+import { cleanup, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { QueueEntry } from "@/lib/queue/queue";
+import type { GuestStatus } from "@/lib/queue-service/guest";
+import { copy } from "./copy";
+import { GuestQueueView } from "./guest-queue-view";
+
+const join = vi.fn();
+const signOut = vi.fn();
+
+function entry(overrides: Partial<QueueEntry>): QueueEntry {
+  const joinedAt = new Date("2026-11-20T18:00:00Z");
+  return {
+    id: "22222222-2222-4222-8222-222222222222",
+    restaurantId: "33333333-3333-4333-8333-333333333333",
+    guestId: "11111111-1111-4111-8111-111111111111",
+    partySize: 4,
+    serviceDay: "2026-11-20",
+    number: 14,
+    status: "waiting",
+    joinedAt,
+    statusChangedAt: joinedAt,
+    ...overrides,
+  };
+}
+
+function renderView(status: GuestStatus) {
+  return render(<GuestQueueView status={status} join={join} signOut={signOut} />);
+}
+
+afterEach(cleanup);
 
 // Acceptance criteria from issue #14 (US-03, PRD §6.4).
 describe("GuestQueueView", () => {
-  it.todo(
-    "**Status page:** With no active entry, the page shows the join form; with one, it shows the queue number, party size, status, and (while `waiting`) parties ahead.",
-  );
+  describe("**Status page:** With no active entry, the page shows the join form; with one, it shows the queue number, party size, status, and (while `waiting`) parties ahead.", () => {
+    it("shows the join form when the guest has no active entry", () => {
+      renderView({ entry: null, partiesAhead: null });
+
+      expect(screen.getByRole("heading", { name: copy.joinHeading })).toBeInTheDocument();
+      expect(screen.getByLabelText(copy.partySizeLabel)).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: copy.joinButton })).toBeInTheDocument();
+    });
+
+    it("shows the status, number, party size, and parties ahead while waiting, without the join form", () => {
+      renderView({ entry: entry({ number: 14, partySize: 4 }), partiesAhead: 3 });
+
+      expect(screen.getByRole("heading", { name: "3 parties are ahead of you." })).toBeVisible();
+      expect(screen.getByText("Waiting, number 14, party of 4")).toBeVisible();
+      expect(screen.queryByLabelText(copy.partySizeLabel)).not.toBeInTheDocument();
+    });
+
+    it.each([
+      [1, "1 party is ahead of you."],
+      [0, "You're next."],
+    ])("says %i parties ahead as %j", (ahead, sentence) => {
+      renderView({ entry: entry({ number: 7, partySize: 2 }), partiesAhead: ahead });
+
+      expect(screen.getByRole("heading", { name: sentence })).toBeVisible();
+      expect(screen.getByText("Waiting, number 7, party of 2")).toBeVisible();
+    });
+
+    it("shows a called entry's status, number, and party size, with no parties-ahead line", () => {
+      renderView({
+        entry: entry({ number: 14, partySize: 4, status: "called" }),
+        partiesAhead: null,
+      });
+
+      expect(screen.getByRole("heading", { name: "Your table is ready." })).toBeVisible();
+      expect(screen.getByText("Come to the host stand and say number 14.")).toBeVisible();
+      expect(screen.getByText("Party of 4")).toBeVisible();
+      expect(screen.queryByText(/ahead of you/)).not.toBeInTheDocument();
+      expect(screen.queryByText("You're next.")).not.toBeInTheDocument();
+      expect(screen.queryByLabelText(copy.partySizeLabel)).not.toBeInTheDocument();
+    });
+  });
+
   it.todo(
     "**Outcome:** After the entry reaches a final state, the page shows the outcome and the join form.",
   );
