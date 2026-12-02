@@ -218,11 +218,15 @@ cover, for example:
 ```bash
 --allowedTools "Bash(docker ps:*)" "Bash(test -f .env.local)" \
   "Bash(npx npm@11.19.1 ci)" "Bash(npx npm@11.19.1 install:*)" \
-  "Bash(TZ=UTC npx vitest:*)" "Bash(docker exec project3-db-1 psql:*)" \
+  "Bash(TZ=UTC npx vitest:*)" \
+  "Bash(docker exec <container> psql -U tablequeue -d tablequeue_test:*)" \
   "mcp__tablequeue-db__search_objects" "mcp__tablequeue-db__execute_sql"
 ```
 
 Leave out what the plan does not need (the `install` rule only after the human approved the
-dependency, the `psql` rule only for a migration edit). In an interactive run, approve each of
-these when asked instead. To continue after a stop, run
+dependency, the `psql` rule only for a migration edit). Take `<container>` from
+`docker ps --filter publish=5433`; it depends on the clone's folder (`tablequeue-db-1` for a
+default clone). Keep `-d tablequeue_test` in the rule: the reset in `database.md` touches only the
+test database, and a bare `docker exec <container> psql:*` would be a superuser shell on both. In
+an interactive run, approve each of these when asked instead. To continue after a stop, run
 `claude -p --resume <session-id> "<answer>"`.
