@@ -260,10 +260,29 @@ describe("GuestQueueView", () => {
       await screen.findByText("Enter a party size from 1 to 20.");
       const input = screen.getByLabelText(copy.partySizeLabel);
       expect(input).toHaveAttribute("aria-invalid", "true");
-      expect(input).toHaveAccessibleDescription(
-        `${copy.partySizeHint} Enter a party size from 1 to 20.`,
-      );
+      // The error replaces the hint (final design; reviewer B's ruling 2).
+      expect(input).toHaveAccessibleDescription("Enter a party size from 1 to 20.");
+      expect(screen.queryByText(copy.partySizeHint)).not.toBeInTheDocument();
       expect(input).toHaveValue("abc");
+    });
+
+    it("moves focus to the new heading after the guest joins, but not when the page opens", () => {
+      const { rerender } = renderView({ entry: null, partiesAhead: null });
+      expect(document.body).toHaveFocus();
+
+      rerender(
+        <GuestQueueView
+          status={{ entry: entry({ status: "waiting" }), partiesAhead: 3 }}
+          join={join}
+          cancel={cancel}
+          signOut={signOut}
+        />,
+      );
+      expect(screen.getByRole("heading", { name: "3 parties are ahead of you." })).toHaveFocus();
+
+      cleanup();
+      renderView({ entry: entry({ status: "waiting" }), partiesAhead: 3 });
+      expect(document.body).toHaveFocus();
     });
 
     it("lets a keyboard user reach the field, type, and join with Enter", async () => {
