@@ -49,6 +49,17 @@ npm run lint && npm run format:check && npm run typecheck && npm test
 Add `npm run test:integration` for database or auth changes. Never report something as done
 without this passing.
 
+## Deployment
+
+Vercel deploys a preview for every PR and production on every merge to `main`. The build runs
+`npm run vercel-build`, which migrates that environment's Neon database (the production branch,
+or the PR's own `preview/<branch>` branch) through `DATABASE_URL_UNPOOLED`, then runs
+`next build`. A failed migration fails the deploy. A preview build stopped by the preview guard
+is redeployed once. Migrations must stay backward compatible with the code already running
+(Instant Rollback does not undo them), and an applied migration is never edited: add a new one.
+A PR that adds an env var lists it in the PR body and in `.env.example`; the owner adds it in
+Vercel (Preview and Production) before merge.
+
 ## How we work
 
 Every change starts from a GitHub issue whose acceptance criteria are the failing tests. One

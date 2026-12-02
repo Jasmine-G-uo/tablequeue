@@ -59,3 +59,15 @@ Next 16 renamed `middleware` to `proxy` and enables `cacheComponents` in `next.c
 in `node_modules/next/dist/docs/` before writing Next.js code. We commit `AGENTS.md` and import it
 from `CLAUDE.md` instead of fighting the regeneration.
 **Why:** APIs differ from what models remember; the bundled docs match the installed version.
+
+## AD-9 Vercel deploys migrate first; previews use their own Neon branch
+
+`vercel.json` runs `npm run vercel-build`: `db:migrate` through Neon's direct
+`DATABASE_URL_UNPOOLED`, under an advisory lock, then `next build`. The app pool uses the pooled
+`DATABASE_URL` (PgBouncer) with `attachDatabasePool`. Each preview deployment gets a
+`preview/<git-branch>` Neon branch. A preview build refuses to migrate when
+`PRODUCTION_DATABASE_HOST` is unset or names the target host. Auth.js trusts the host through
+`VERCEL=1`, and `AUTH_URL` stays unset. Details: `docs/plans/16-deploy.md`.
+**Why:** the schema must never lag the code that is served, and unmerged code must never touch
+live data. Static Preview URLs point at production until Neon injects the branch's URL, so the
+guard fails closed.
