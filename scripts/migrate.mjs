@@ -9,6 +9,11 @@ import pg from "pg";
 
 const migrationsDir = fileURLToPath(new URL("../db/migrations/", import.meta.url));
 
+// Session-level advisory lock that serializes migration runs on one database (for example a
+// manual db:migrate during a Vercel build). Session locks need a direct connection, which is why
+// Vercel builds migrate through DATABASE_URL_UNPOOLED and never through PgBouncer.
+const MIGRATION_LOCK_ID = 6983016;
+
 /** Lower-cased host without Neon's "-pooler" suffix, so pooled and direct hosts compare equal. */
 function normalizeHost(host) {
   return host
@@ -56,6 +61,8 @@ export async function migrate(connectionString, { log = console.log } = {}) {
   const client = new pg.Client({ connectionString });
   await client.connect();
   try {
+    // A second run waits here, then finds every file already applied.
+    await client.query("SELECT pg_advisory_lock($1)", [MIGRATION_LOCK_ID]);
     await client.query(`CREATE TABLE IF NOT EXISTS schema_migrations (
       name text PRIMARY KEY,
       applied_at timestamptz NOT NULL DEFAULT now()
@@ -78,6 +85,8 @@ export async function migrate(connectionString, { log = console.log } = {}) {
       }
     }
   } finally {
+    // Closing the session releases the lock too; unlocking first just frees it sooner.
+    await client.query("SELECT pg_advisory_unlock($1)", [MIGRATION_LOCK_ID]).catch(() => {});
     await client.end();
   }
 }
