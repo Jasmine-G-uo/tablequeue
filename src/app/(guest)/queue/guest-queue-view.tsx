@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useState, type ReactNode } from "react";
+import { useActionState, useEffect, useRef, useState, type ReactNode } from "react";
 import { PhoneShell, type Surface } from "@/components/phone-shell";
 import { StatusAnnouncer } from "@/components/status-announcer";
 import { ui } from "@/components/ui";
@@ -32,9 +32,13 @@ export function GuestQueueView({
   // page opens already called.
   const [previous, setPrevious] = useState(current);
   const [calledLive, setCalledLive] = useState(false);
+  // After a join the form unmounts; focus moves to the new heading so a screen reader says where
+  // the guest is. Only on a live change from "no active entry", never when the page opens.
+  const [joinedLive, setJoinedLive] = useState(false);
   if (current !== previous) {
     setPrevious(current);
     setCalledLive(previous === "waiting" && current === "called");
+    setJoinedLive(previous !== "waiting" && previous !== "called" && current === "waiting");
   }
 
   return (
@@ -50,7 +54,12 @@ export function GuestQueueView({
       ) : entry.status === "called" ? (
         <CalledEntry entry={entry} cancel={cancel} />
       ) : entry.status === "waiting" ? (
-        <WaitingEntry entry={entry} ahead={status.partiesAhead ?? 0} cancel={cancel} />
+        <WaitingEntry
+          entry={entry}
+          ahead={status.partiesAhead ?? 0}
+          cancel={cancel}
+          focusHeading={joinedLive}
+        />
       ) : (
         <JoinForm join={join} outcome={copy.outcome[entry.status]} />
       )}
@@ -86,17 +95,19 @@ function JoinForm({ join, outcome }: { join: JoinAction; outcome?: string }) {
             // React resets the form after the action; give back what the guest typed.
             defaultValue={state?.values?.partySize}
             aria-invalid={invalid || undefined}
-            aria-describedby={invalid ? "party-size-hint party-size-error" : "party-size-hint"}
+            aria-describedby={invalid ? "party-size-error" : "party-size-hint"}
             className={ui.field}
           />
-          <p id="party-size-hint" className={ui.hint}>
-            {copy.partySizeHint}
-          </p>
+          {/* The error replaces the hint (final design). */}
           {invalid ? (
             <p id="party-size-error" className={ui.error}>
               {copy.partySizeError}
             </p>
-          ) : null}
+          ) : (
+            <p id="party-size-hint" className={ui.hint}>
+              {copy.partySizeHint}
+            </p>
+          )}
         </div>
         {state?.status === 401 ? <SignedOut /> : null}
         <button type="submit" disabled={pending} className={ui.buttonPrimary}>
@@ -174,15 +185,25 @@ function WaitingEntry({
   entry,
   ahead,
   cancel,
+  focusHeading,
 }: {
   entry: QueueEntry;
   ahead: number;
   cancel: CancelAction;
+  focusHeading: boolean;
 }) {
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (focusHeading) heading.current?.focus();
+  }, [focusHeading]);
   return (
     <StatusLayout
       sentence={
-        <h1 className="text-2xl leading-tight font-semibold text-balance lg:text-[52px] lg:leading-[1.1] lg:font-bold lg:tracking-[-0.02em]">
+        <h1
+          ref={heading}
+          tabIndex={-1}
+          className="text-2xl focus:outline-none leading-tight font-semibold text-balance lg:text-[52px] lg:leading-[1.1] lg:font-bold lg:tracking-[-0.02em]"
+        >
           {copy.partiesAhead(ahead)}
         </h1>
       }
