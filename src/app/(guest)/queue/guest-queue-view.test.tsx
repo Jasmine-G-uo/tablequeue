@@ -75,6 +75,32 @@ describe("GuestQueueView", () => {
     });
   });
 
+  describe("**Called:** When staff call the guest, the page shows it without any action from the guest (it re-fetches at least every 10 seconds) and announces the change to screen readers.", () => {
+    it("announces the call in its one live region and turns the screen basil when a refresh brings the called status", () => {
+      const waiting = entry({ number: 14, partySize: 4 });
+      const { container, rerender } = renderView({ entry: waiting, partiesAhead: 0 });
+      const region = screen.getByRole("status");
+      expect(region).toBeEmptyDOMElement();
+
+      // What router.refresh() does: the server re-renders and the view gets new props.
+      rerender(
+        <GuestQueueView
+          status={{ entry: { ...waiting, status: "called" }, partiesAhead: null }}
+          join={join}
+          signOut={signOut}
+        />,
+      );
+
+      expect(screen.getByRole("heading", { name: "Your table is ready." })).toBeVisible();
+      // The same node, so the region was not remounted (a new one would announce nothing).
+      expect(screen.getByRole("status")).toBe(region);
+      expect(region).toHaveTextContent(
+        "Your table is ready. Come to the host stand and say number 14.",
+      );
+      expect(container.querySelector("[data-surface]")).toHaveAttribute("data-surface", "called");
+    });
+  });
+
   it.todo(
     "**Outcome:** After the entry reaches a final state, the page shows the outcome and the join form.",
   );

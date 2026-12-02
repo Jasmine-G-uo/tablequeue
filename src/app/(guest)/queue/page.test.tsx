@@ -8,6 +8,7 @@ const guestStatus = vi.fn();
 const joinAction = vi.fn();
 const signOutAction = vi.fn();
 const GuestQueueView = vi.fn<(props: object) => null>(() => null);
+const StatusPoller = vi.fn<(props: object) => null>(() => null);
 const pool = { name: "test pool" };
 vi.mock("@/auth", () => ({ auth }));
 vi.mock("@/lib/db/pool", () => ({ getPool: () => pool }));
@@ -15,6 +16,7 @@ vi.mock("@/lib/queue-service/guest", () => ({ guestStatus }));
 vi.mock("./actions", () => ({ joinAction }));
 vi.mock("@/app/(auth)/actions", () => ({ signOutAction }));
 vi.mock("./guest-queue-view", () => ({ GuestQueueView }));
+vi.mock("./status-poller", () => ({ StatusPoller }));
 
 const { default: QueuePage } = await import("./page");
 
@@ -66,6 +68,17 @@ describe("guest queue page", () => {
         join: joinAction,
         signOut: signOutAction,
       });
+    });
+  });
+
+  describe("**Called:** When staff call the guest, the page shows it without any action from the guest (it re-fetches at least every 10 seconds) and announces the change to screen readers.", () => {
+    it("renders the poller, so the page re-fetches the guest's status on its own", async () => {
+      auth.mockResolvedValue({ user: { id: GUEST_ID, role: "guest" } });
+      guestStatus.mockResolvedValue({ entry: null, partiesAhead: null });
+
+      await renderGuestQueue();
+
+      expect(StatusPoller).toHaveBeenCalledOnce();
     });
   });
 });
