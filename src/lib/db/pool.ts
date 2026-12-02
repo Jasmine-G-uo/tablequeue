@@ -1,5 +1,4 @@
 import "server-only";
-import { attachDatabasePool } from "@vercel/functions";
 import { Pool, type QueryResultRow } from "pg";
 
 /** Anything that can run a parameterized query: a Pool, a PoolClient inside a transaction, etc. */
@@ -40,9 +39,9 @@ let pool: Pool | undefined;
  * The app-wide pool. Library code takes a `Queryable` instead, so tests can pass their own.
  *
  * On Vercel `DATABASE_URL` is Neon's pooled (PgBouncer) URL; its `sslmode=require` already gives
- * verified TLS. A few connections per instance and a short idle timeout follow Vercel's Fluid
- * compute guidance, and `attachDatabasePool` releases idle clients before an instance suspends
- * (it does nothing outside Vercel).
+ * verified TLS. PgBouncer absorbs many small client pools, so each instance keeps a few
+ * connections and closes idle ones after 5 s; a client that dies while idle (for example after
+ * an instance suspends) is reported through the error listener below instead of crashing.
  */
 export function getPool(): Pool {
   if (!pool) {
@@ -54,7 +53,6 @@ export function getPool(): Pool {
     pool.on("error", (error) => {
       console.error("database pool error:", error.message);
     });
-    attachDatabasePool(pool);
   }
   return pool;
 }

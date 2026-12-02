@@ -1,8 +1,6 @@
 import type { Pool } from "pg";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@vercel/functions", () => ({ attachDatabasePool: vi.fn() }));
-
 const URL_WITH_PASSWORD =
   "postgresql://owner:s3cret-pw@ep-prod-123-pooler.us-east-1.aws.neon.tech/neondb?sslmode=require";
 
@@ -26,14 +24,7 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 
-describe("getPool on Vercel", () => {
-  it("hands the pool to attachDatabasePool so idle clients are released before suspend", async () => {
-    const created = await freshPool();
-    const { attachDatabasePool } = await import("@vercel/functions");
-
-    expect(attachDatabasePool).toHaveBeenCalledWith(created);
-  });
-
+describe("getPool", () => {
   it("uses a short idle timeout and a small pool behind the PgBouncer URL", async () => {
     const created = await freshPool();
 
