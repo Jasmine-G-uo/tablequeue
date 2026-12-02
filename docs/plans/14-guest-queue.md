@@ -668,3 +668,87 @@ Reviewer B: CHANGES_REQUESTED, three blocking items and six nits; all taken.
 | N5. Tabular figures in the ring                    | Proportional figures, as revision 4 decided                                                                             |
 | N6. Restyling `/account`                           | Skipped (criterion 15 deletes it)                                                                                       |
 | Q6. Helpers outside coverage                       | `ringProgress` and `greetingName` move to `src/lib/guest-ui/`, each with a threshold line in its first green            |
+
+## TDD commits
+
+The sixteen criteria were committed unchanged as `it.todo` (`4a24de8`) and each is now the title
+of a `describe` block in every file that tests it. Criteria 1–7 were built with `/tdd-issue` v1
+(HW5 task 2), criteria 8–16 with v2 (HW5 task 3). Red commits change only test files (and helpers
+under `test/`) and quote the failing output; green and refactor commits change no test file.
+Self-check before each commit: `npm run lint && npm run format:check && npm run typecheck &&
+npm test && npm run test:integration`, plus `npm run test:coverage` for green and refactor.
+
+| Criterion             | Red                                    | Green     | Refactor  |
+| --------------------- | -------------------------------------- | --------- | --------- |
+| 1 Today               | `cd541ae`                              | `a60803d` |           |
+| 2 Join                | `37a24ae`                              | `8931c38` |           |
+| 3 Invalid party size  | `1da0ef4`                              | `e0eaa83` |           |
+| 4 Already in queue    | `e2b9643`                              | `385b1c9` |           |
+| 5 Double join         | `c15c957`                              | `7748bf4` |           |
+| 6 Different numbers   | first-run pass: `53378f2`              |           |           |
+| 7 Join again          | first-run pass: `f1f6295`              |           |           |
+| 8 Status page         | `86bed33`, test fix `1f396cc`          | `3c7faae` |           |
+| 9 Called              | `0b5d36f`                              | `8b4fea4` |           |
+| 10 Outcome            | `406da60`                              | `cbe6108` |           |
+| 11 Cancel             | `582520f`                              | `e192c92` |           |
+| 12 Cancel a final one | `68578f8`                              | `b2f969b` |           |
+| 13 Ownership          | `f5cecb8`                              | `83f79c2` | `eb156fb` |
+| 14 Cancel race        | `e7c1055`                              | `2729317` |           |
+| 15 Access             | `6eb4ac2` (guest-ui), `4f80e95` (auth) | `eed1091` |           |
+| 16 Labels             | `3e0b3f1`                              | `de2e7f1` |           |
+
+Other commits (not TDD steps):
+
+| Commit    | What                                                                                    |
+| --------- | --------------------------------------------------------------------------------------- |
+| `8bc51be` | `chore(deps)`: `@testing-library/user-event` 14.6.8, exact                              |
+| `2b919bf` | `test`: pin the double-join `conflict` branch (criterion 5, after code review)          |
+| `2da8a3b` | `test`: pin the empty typed value for a missing party-size field (criterion 3)          |
+| `3b7581e` | `refactor`: blank lines between `describe` blocks in the guest tests                    |
+| `fa37798` | `test`: coverage gate for `time-zone.ts` (TDD order step 9, done early)                 |
+| `de6a096` | `chore(skill)`: `/tdd-issue` v2 from #20                                                |
+| `d2b4608` | `feat(guest-ui)`: final design tokens, font, and shared shell (before criterion 8)      |
+| `3c7faae` | also the coverage line for `src/lib/guest-ui/ring-progress.ts` (v2: in its first green) |
+
+### What happened while testing (criteria 8–16)
+
+- **Criterion 8, a red for the wrong reason.** In `86bed33` the mixed-status `guestStatus` test
+  gave one other guest three waiting/called entries on the same day, so its setup hit
+  `queue_entries_one_active_per_guest` before `guestStatus` ran. Seen at the green run; history
+  is not rewritten, so `1f396cc` fixes the test (one guest per active entry) and was shown to fail
+  for the right reason (`guestStatus is not a function`) against `86bed33`'s `guest.ts` before
+  the green.
+- **Copy decided by the owner during the run** (the design write-up is outside the repo): the
+  called announcement, the seated and cancelled outcome lines, the three refused-cancel messages
+  (shown above the Leave button, by `body.code`; asserted in criterion 14's view test), and the
+  "Sign in" link text of the 401 message. All strings are in `copy.ts`.
+- **Criterion 16 was not a first-run pass.** The plan expected one, but no earlier criterion
+  builds the invalid-party-size display; the owner ruled a first-run failure a normal red → green.
+  Its label, hint, keyboard, and tab-order tests passed at once; the three planned mutants were
+  still run in the working tree after the green, and all fail: no `htmlFor` (3 tests), no
+  `aria-describedby` (2), a `<div role="button" onClick>` for Leave (Enter and Space, 2).
+- **Tests the plan's table did not name:** criterion 9's page test (the page renders the poller);
+  criterion 11 adds `cancel` to criterion 8's exact page-prop assertion and to 9's rerender.
+- **Already passing inside a red criterion:** criterion 13's foreign-id and missing-id cases
+  (through 12's domain `transition`, as planned); criterion 14's (a), (b), staff-loses, (d), and
+  action cases (compare-and-set, refresh after every call). Each red had the failure the plan
+  names: 13 the malformed id (`22P02`), 14 case (c) (`invalid_transition`).
+- **Design work inside greens, untested by design:** the R2 called cover (`8b4fea4`), the ring
+  (`3c7faae`), the shared `ui.notice` class (`cbe6108`).
+- **Race tests:** criterion 14's `describe` passes with `--repeats=9`. Once, during criterion 12's
+  red run, criterion 5's forced-overlap test timed out at its 5 s lock wait; it passed in five
+  repeats and every later full run. Likely another worktree using the shared test database at the
+  same time (Risks).
+- **`TZ=UTC`:** the guest, service, and component unit tests also pass with `TZ=UTC`; the page
+  and action tests stub `RESTAURANT_TIME_ZONE` to Tokyo with a fixed instant, so the machine's
+  zone cannot pass them.
+- **`/account`:** removed in `eed1091` (criterion 15's green), as planned.
+
+### Still open after the run
+
+- `feat(guest-ui): greet the signed-in guest (#14)`: the greeting rule is undecided (owner).
+- `docs(plan): record join, cancel, and design tokens (#14)` (plan.md §2.3, §2.5, v5; TDD order
+  step 10), including the token rule (`invalid_transition` only when `expectedStatus` is absent or
+  equal).
+- The manual check from the issue's Delivery notes (widths, contrast, keyboard, VoiceOver,
+  reduced motion), `npm run build`, and `security-reviewer` before the PR.
