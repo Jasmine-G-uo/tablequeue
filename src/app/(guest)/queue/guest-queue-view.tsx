@@ -1,7 +1,8 @@
 "use client";
 
-import { useActionState, type ReactNode } from "react";
-import { PhoneShell } from "@/components/phone-shell";
+import { useActionState, useState, type ReactNode } from "react";
+import { PhoneShell, type Surface } from "@/components/phone-shell";
+import { StatusAnnouncer } from "@/components/status-announcer";
 import { ui } from "@/components/ui";
 import type { QueueEntry } from "@/lib/queue/queue";
 import type { GuestStatus } from "@/lib/queue-service/guest";
@@ -22,8 +23,24 @@ export function GuestQueueView({
   signOut: () => Promise<void>;
 }) {
   const { entry } = status;
+  const current = entry?.status ?? null;
+  // The called moment (R2) plays only when this view sees waiting -> called live, not when the
+  // page opens already called.
+  const [previous, setPrevious] = useState(current);
+  const [calledLive, setCalledLive] = useState(false);
+  if (current !== previous) {
+    setPrevious(current);
+    setCalledLive(previous === "waiting" && current === "called");
+  }
+
   return (
-    <PhoneShell signOut={signOut}>
+    <PhoneShell signOut={signOut} surface={surfaceFor(current)}>
+      {/* One region at a fixed position outside the branches, so it is never remounted. */}
+      <StatusAnnouncer
+        status={current}
+        calledMessage={entry ? copy.calledAnnouncement(entry.number) : ""}
+      />
+      {calledLive ? <div aria-hidden="true" className="called-cover" /> : null}
       {entry === null ? (
         <JoinForm join={join} />
       ) : entry.status === "called" ? (
@@ -33,6 +50,12 @@ export function GuestQueueView({
       )}
     </PhoneShell>
   );
+}
+
+/** The colour tokens follow the server-rendered status, so a poll changes them through props. */
+function surfaceFor(status: string | null): Surface {
+  if (status === "waiting" || status === "called") return status;
+  return "page";
 }
 
 function JoinForm({ join }: { join: JoinAction }) {

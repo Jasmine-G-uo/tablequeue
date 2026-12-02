@@ -8,6 +8,7 @@ import { serviceDayFor } from "@/lib/queue-service/service-day";
 import { restaurantTimeZone } from "@/lib/queue-service/time-zone";
 import { joinAction } from "./actions";
 import { GuestQueueView } from "./guest-queue-view";
+import { StatusPoller } from "./status-poller";
 
 export default function QueuePage() {
   // Reading the session is request-time data, so it must sit behind Suspense (Next 16).
@@ -27,5 +28,10 @@ async function GuestQueue() {
     guestId,
     serviceDay: serviceDayFor(new Date(), timeZone),
   });
-  return <GuestQueueView status={status} join={joinAction} signOut={signOutAction} />;
+  return (
+    <>
+      <StatusPoller />
+      <GuestQueueView status={status} join={joinAction} signOut={signOutAction} />
+    </>
+  );
 }

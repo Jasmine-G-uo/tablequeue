@@ -17,6 +17,9 @@ export const copy = {
   calledSentence: "Your table is ready.",
   calledFacts: (number: number) => `Come to the host stand and say number ${number}.`,
   calledParty: (partySize: number) => `Party of ${partySize}`,
+  /** Spoken by the live region when the status changes to called. */
+  calledAnnouncement: (number: number) =>
+    `Your table is ready. Come to the host stand and say number ${number}.`,
 
   ringAhead: "ahead",
   ringNext: "Next",
