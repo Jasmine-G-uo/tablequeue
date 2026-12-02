@@ -349,4 +349,5 @@ Differences from the plan:
   that is not given stays as literal text.
 - `CLAUDE.md` and `testing.md` gained a line each (v2's arguments, the pin form), which the plan had
   not listed.
-- v2 has not yet run on a real issue; its first run is planned for #14 criteria 8–11.
+- v2's first real run covered #14 criteria 8–16 (pull request #23), not 8–11, and is recorded in
+  [task-3-v2-session.md](../hw5/task-3-v2-session.md).

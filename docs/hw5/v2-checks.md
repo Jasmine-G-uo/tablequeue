@@ -1,8 +1,8 @@
 # How `/tdd-issue` v2 was checked
 
-v2 has not yet run on a real issue; its first run is planned for #14 criteria 8–11. Until then it
-is checked as below. Each check ran in a separate `claude -p` session from the repository root, so
-the answers come from the skill files alone.
+These checks ran before v2's first real run, which built #14 criteria 8–16
+([task 3](task-3-v2-session.md)). Each check ran in a separate `claude -p` session from the
+repository root, so the answers come from the skill files alone.
 
 ## Comprehension questions
 

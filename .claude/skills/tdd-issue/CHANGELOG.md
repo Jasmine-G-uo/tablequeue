@@ -13,8 +13,9 @@ in every red body, the full self-check before every commit, files staged by name
 pushed. What went wrong was around the cycle, so v2 changes those places and keeps the rest,
 including the stop point before any GitHub change and every **Never** rule.
 
-**Status:** v2 has been checked by comprehension questions and a no-argument run only ([v2-checks.md](../../../docs/hw5/v2-checks.md)).
-It has not yet run on a real issue; its first run is planned for #14 criteria 8–11.
+**Status:** v2 was checked by comprehension questions and a no-argument run
+([v2-checks.md](../../../docs/hw5/v2-checks.md)), then used on a real issue: #14 criteria 8–16
+(pull request #23, [task 3](../../../docs/hw5/task-3-v2-session.md)).
 
 ### Arguments and partial runs
 
@@ -102,6 +103,17 @@ It has not yet run on a real issue; its first run is planned for #14 criteria 8�
 `v1.md` is identical to v1 at PR #18's head; seven comprehension questions, a no-argument run, an
 argument-substitution test, and the `/` menu were checked. The questions and results are in
 [docs/hw5/v2-checks.md](../../../docs/hw5/v2-checks.md).
+
+v2 then built #14 criteria 8–16 in two headless sessions (pull request #23; the skill files were
+copied there unchanged in
+[`de6a096`](https://github.com/Jasmine-G-uo/tablequeue/commit/de6a0967f7ccb8d3d5eb991ce3ce8157145b3ed2)).
+The partial stop with its open security criteria, the `no refactor: <reason>` status line, a
+predicted first-run pass that failed (handled as a normal red after asking, with the plan's
+mutants still run), and the final report worked as written. The run also found four gaps for the
+next version: there is no start criterion (an appended prompt still skipped step 1), the red check
+reads the run rather than each failing test, a plan source the run cannot read is found only
+mid-run, and `git rm` is not on the list of commands to avoid. Excerpts:
+[task 3](../../../docs/hw5/task-3-v2-session.md).
 
 ## v1
 
