@@ -460,9 +460,56 @@ describe("guest queue service (PostgreSQL)", () => {
       },
     );
   });
-  it.todo(
-    "**Ownership:** The entry to cancel comes from the session; a request naming another guest's entry fails with `not_found` and changes nothing.",
-  );
+  describe("**Ownership:** The entry to cancel comes from the session; a request naming another guest's entry fails with `not_found` and changes nothing.", () => {
+    it.each(["waiting", "called"] as const)(
+      "refuses a guest who names another guest's %s entry with not_found and leaves it unchanged",
+      async (status) => {
+        const [owner, intruder] = await Promise.all([insertGuest(pool), insertGuest(pool)]);
+        const theirs = await insertEntry(pool, {
+          guestId: owner,
+          serviceDay: DAY,
+          number: 1,
+          status,
+        });
+        const mine = await insertEntry(pool, {
+          guestId: intruder,
+          serviceDay: DAY,
+          number: 2,
+          status: "waiting",
+        });
+
+        const result = await cancelEntry(pool, {
+          guestId: intruder,
+          entryId: theirs.id,
+          expectedStatus: status,
+          now: T2,
+          serviceDay: DAY,
+        });
+
+        expect(result).toEqual({ ok: false, error: { code: "not_found" } });
+        expect(await loadQueue(pool, RESTAURANT_ID, DAY)).toEqual([theirs, mine]);
+      },
+    );
+
+    it.each([
+      ["a malformed id", "not-a-uuid"],
+      ["an empty id", ""],
+      ["a missing id", null],
+    ])("answers %s with not_found, never a database error", async (_case, entryId) => {
+      const guestId = await insertGuest(pool);
+      const own = await insertEntry(pool, {
+        guestId,
+        serviceDay: DAY,
+        number: 1,
+        status: "waiting",
+      });
+
+      const result = await cancelEntry(pool, { guestId, entryId, now: T2, serviceDay: DAY });
+
+      expect(result).toEqual({ ok: false, error: { code: "not_found" } });
+      expect(await loadQueue(pool, RESTAURANT_ID, DAY)).toEqual([own]);
+    });
+  });
   it.todo(
     "**Cancel race:** If staff seat or skip the entry at the same moment the guest cancels it, exactly one succeeds and the other fails with `conflict`.",
   );
