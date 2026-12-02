@@ -9,7 +9,7 @@ export const metadata = { title: "Create an account · TableQueue" };
 export default function RegisterPage() {
   return (
     <PhoneShell>
-      <div className="flex w-full max-w-[420px] flex-col gap-5">
+      <div className="flex w-full max-w-[540px] flex-col gap-5">
         <h1 className={ui.sentence}>Create an account</h1>
         <CredentialsForm
           action={registerAction}

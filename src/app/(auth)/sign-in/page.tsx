@@ -9,7 +9,7 @@ export const metadata = { title: "Sign in · TableQueue" };
 export default function SignInPage() {
   return (
     <PhoneShell>
-      <div className="flex w-full max-w-[420px] flex-col gap-5">
+      <div className="flex w-full max-w-[540px] flex-col gap-5">
         <h1 className={ui.sentence}>Sign in</h1>
         <CredentialsForm
           action={signInAction}

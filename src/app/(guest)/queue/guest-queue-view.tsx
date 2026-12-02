@@ -78,7 +78,7 @@ function JoinForm({ join, outcome }: { join: JoinAction; outcome?: string }) {
   const [state, formAction, pending] = useActionState(join, undefined);
   const invalid = state?.body.fields?.partySize === "invalid_party_size";
   return (
-    <div className="flex w-full max-w-[420px] flex-col gap-5">
+    <div className="flex w-full max-w-[540px] flex-col gap-5">
       {outcome ? <p className={ui.notice}>{outcome}</p> : null}
       <h1 className={ui.sentence}>{copy.joinHeading}</h1>
       <form action={formAction} className={ui.form} noValidate>
@@ -129,7 +129,7 @@ function StatusLayout({
   children: ReactNode;
 }) {
   return (
-    <div className="flex flex-col gap-5 lg:grid lg:grid-cols-[540px_1fr_360px] lg:content-start">
+    <div className="flex flex-col gap-5 lg:grid lg:grid-cols-[540px_1fr_360px] lg:grid-rows-[auto_1fr] lg:content-start">
       <div className="lg:col-start-1 lg:row-start-1">{sentence}</div>
       <div className="flex justify-center lg:col-start-3 lg:row-span-2 lg:row-start-1">{ring}</div>
       <div className="flex flex-col gap-2 lg:col-start-1 lg:row-start-2">{children}</div>
