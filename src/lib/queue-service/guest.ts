@@ -138,11 +138,17 @@ export interface CancelInput {
   serviceDay: string;
 }
 
+/** Any UUID in its canonical text form; anything else must not reach a `uuid` column (22P02). */
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 /** The guest leaves the waitlist (PRD US-04): the entry becomes `cancelled`. */
 export async function cancelEntry(
   db: Queryable,
   input: CancelInput,
 ): Promise<ServiceResult<QueueEntry>> {
+  if (typeof input.entryId !== "string" || !UUID.test(input.entryId)) {
+    return { ok: false, error: { code: "not_found" } };
+  }
   const { rows } = await db.query<QueueEntry>(
     `SELECT ${QUEUE_ENTRY_COLUMNS} FROM queue_entries WHERE id = $1`,
     [input.entryId],
