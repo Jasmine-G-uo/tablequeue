@@ -168,27 +168,30 @@ Q1 decided: the owner added the Today criterion to issue #14, before Join:
 
 ### Files
 
-| File                                                                                  | New/changed | What                                                                                   |
-| ------------------------------------------------------------------------------------- | ----------- | -------------------------------------------------------------------------------------- |
-| `src/lib/queue-service/time-zone.ts` + `.test.ts`                                     | new         | `restaurantTimeZone()` (unit)                                                          |
-| `src/lib/queue-service/guest.ts`                                                      | new         | `joinQueue`, `guestStatus`, `cancelEntry`; `"server-only"`                             |
-| `src/lib/queue-service/guest.integration.test.ts`                                     | new         | Service-level tests for criteria 2–8, 10–14, real PostgreSQL, race tests               |
-| `src/app/(guest)/queue/actions.ts` + `.test.ts`                                       | new         | `joinAction`, `cancelAction` (`"use server"`, async exports only; mocked auth/service) |
-| `src/app/(guest)/queue/party-size.ts` + `.test.ts`                                    | new         | `partySizeFromForm` (plain module)                                                     |
-| `src/app/(guest)/queue/page.tsx` + `page.test.tsx`                                    | new         | Guard, `guestStatus`, view, poller (thin; inner async component tested with mocks)     |
-| `src/app/(guest)/queue/guest-queue-view.tsx` + `.test.tsx`                            | new         | Join form, status, outcome, cancel form, the one announcer (jsdom + user-event)        |
-| `src/app/(guest)/queue/status-poller.tsx` + `.test.tsx`                               | new         | Polling (jsdom, fake timers)                                                           |
-| `src/components/status-announcer.tsx` + `.test.tsx`                                   | new         | Live region, shared with #15                                                           |
-| `src/app/(guest)/queue/copy.ts`                                                       | new         | Guest-facing strings                                                                   |
-| `src/app/(guest)/account/page.tsx`                                                    | removed     | Replaced by `/queue` (criterion 15)                                                    |
-| `src/app/(auth)/actions.ts` + `actions.test.ts`                                       | changed     | `redirectTo: "/queue"`, pinned by a test (criterion 15)                                |
-| `src/app/globals.css`, `src/app/fonts.ts`, `src/app/layout.tsx`                       | changed/new | Tokens per surface, fonts, title, dark block removed (after the design choice)         |
-| `src/components/phone-shell.tsx`, `(auth)/layout.tsx`, `(guest)/layout.tsx`           | new         | Shared phone-first header and column                                                   |
-| `src/app/page.tsx`, `(auth)/*/page.tsx`, `credentials-form.tsx`, `forbidden/page.tsx` | changed     | Use the shell and tokens (no behavior change)                                          |
-| `test/db.ts`                                                                          | changed     | `insertGuest`, `insertEntry` (also raises the counter), `waitForLockWaiters`           |
-| `package.json`, `package-lock.json`                                                   | changed     | `@testing-library/user-event` 14.6.8 (dev, exact)                                      |
-| `vitest.config.mts`                                                                   | changed     | Threshold line for `time-zone.ts`                                                      |
-| `docs/plan.md`                                                                        | changed     | §2.3 join/cancel record (incl. the token rule); new §2.5 design tokens; v5             |
+| File                                                                                  | New/changed | What                                                                                           |
+| ------------------------------------------------------------------------------------- | ----------- | ---------------------------------------------------------------------------------------------- |
+| `src/lib/queue-service/time-zone.ts` + `.test.ts`                                     | new         | `restaurantTimeZone()` (unit)                                                                  |
+| `src/lib/queue-service/guest.ts`                                                      | new         | `joinQueue`, `guestStatus`, `cancelEntry`; `"server-only"`                                     |
+| `src/lib/queue-service/guest.integration.test.ts`                                     | new         | Service-level tests for criteria 2–8, 10–14, real PostgreSQL, race tests                       |
+| `src/app/(guest)/queue/actions.ts` + `.test.ts`                                       | new         | `joinAction`, `cancelAction` (`"use server"`, async exports only; mocked auth/service)         |
+| `src/app/(guest)/queue/party-size.ts` + `.test.ts`                                    | new         | `partySizeFromForm` (plain module)                                                             |
+| `src/app/(guest)/queue/page.tsx` + `page.test.tsx`                                    | new         | Guard, `guestStatus`, view, poller (thin; inner async component tested with mocks)             |
+| `src/app/(guest)/queue/guest-queue-view.tsx` + `.test.tsx`                            | new         | Join form, status, outcome, cancel form, the one announcer (jsdom + user-event)                |
+| `src/app/(guest)/queue/status-poller.tsx` + `.test.tsx`                               | new         | Polling (jsdom, fake timers)                                                                   |
+| `src/components/status-announcer.tsx` + `.test.tsx`                                   | new         | Live region, shared with #15                                                                   |
+| `src/app/(guest)/queue/copy.ts`                                                       | new         | Guest-facing strings                                                                           |
+| `src/app/(guest)/account/page.tsx`                                                    | removed     | Replaced by `/queue` (criterion 15)                                                            |
+| `src/app/(auth)/actions.ts` + `actions.test.ts`                                       | changed     | `redirectTo: "/queue"`, pinned by a test (criterion 15)                                        |
+| `src/app/globals.css`, `src/app/fonts.ts`, `src/app/layout.tsx`                       | changed/new | Tokens per surface (`page`, `waiting`, `called`), Schibsted Grotesk, title, dark block removed |
+| `src/components/phone-shell.tsx`, `(auth)/layout.tsx`, `(guest)/layout.tsx`           | new         | Shared header (brand, greeting, "Sign out" pill) and column; desktop grid ≥ 1024 px            |
+| `src/app/(guest)/queue/queue-ring.tsx`                                                | new         | The V1 ring (SVG, `aria-hidden`), sized by its column                                          |
+| `src/app/(guest)/queue/ring-progress.ts` + `.test.ts`                                 | new         | `ringProgress(status, ahead)`: the fixed ten-place scale (unit)                                |
+| `src/app/(guest)/queue/greeting.ts` + `.test.ts`                                      | new         | `greetingName(email)`: the part before `@` (unit)                                              |
+| `src/app/page.tsx`, `(auth)/*/page.tsx`, `credentials-form.tsx`, `forbidden/page.tsx` | changed     | Use the shell and tokens (no behavior change)                                                  |
+| `test/db.ts`                                                                          | changed     | `insertGuest`, `insertEntry` (also raises the counter), `waitForLockWaiters`                   |
+| `package.json`, `package-lock.json`                                                   | changed     | `@testing-library/user-event` 14.6.8 (dev, exact)                                              |
+| `vitest.config.mts`                                                                   | changed     | Threshold line for `time-zone.ts`                                                              |
+| `docs/plan.md`                                                                        | changed     | §2.3 join/cancel record (incl. the token rule); new §2.5 design tokens; v5                     |
 
 ### Interfaces (queue-service)
 
@@ -283,6 +286,14 @@ and `tsc` actually printed.
 | 15  | Access             | `actions.test.ts`; `page.test.tsx`; `guest-queue-view.test.tsx`; `(auth)/actions.test.ts`  | Both actions: no session → `{ status: 401, body: { code: "unauthenticated" } }`, staff → 403, service and `refresh` never called. Page: `redirect("/sign-in")` / `redirect("/forbidden")`. View: a 401 result shows the signed-out message with a link to `/sign-in`. **Routing:** sign-in and register send a signed-in guest to `/queue` (`redirectTo: "/queue"`); `/account` is removed                                                                                                                                                                    | Actions read `session.user.id` without a role check: staff gets `ok`, and no session throws `Error("Not signed in")` instead of returning 401 (as built in criteria 2–7); `redirectTo` is `"/account"` |
 | 16  | Labels             | `guest-queue-view.test.tsx` (user-event)                                                   | Party-size input found by its label, hint and error linked with `aria-describedby`, `aria-invalid` on error, and the typed value is still there after an invalid submission (`values.partySize` as `defaultValue`); Tab reaches the input, typing and Enter submit the join form (action called); Tab reaches "Leave the waitlist" and Enter and Space submit it; no `tabindex > 0`                                                                                                                                                                           | **Expected first-run pass** (8's `getByLabelText` already forces the label). Mutants: drop `htmlFor`; drop `aria-describedby`; a `<div onClick>` instead of the Leave `<button>`                       |
 
+**Criterion 8 also covers the final design's two small pure helpers** (supporting code the plan
+names, built test-first in 8's red and green): `ring-progress.test.ts` (0 → 0.9, 1 → 0.81,
+3 → 0.63, 10 → 0, 15 → 0, called → 1; expected red: `Failed to resolve import "./ring-progress"`)
+and `greeting.test.ts` (`"ann@example.com"` → `"ann"`, missing email → `null`; expected red:
+`Failed to resolve import "./greeting"`). Criterion 8's page test also checks "Hi, ann" for the
+session guest. **Criterion 9** also checks that the view switches to the `called` surface when it
+sees `waiting → called` (a `data-surface` attribute, the only non-text attribute a test reads).
+
 **Why the redirect test sits under Access (15):** Access is the criterion about where a visitor
 is sent (sign-in for visitors, 403 for staff, the guest page for a signed-in guest). Status page
 (8) is about what the page shows once reached. Until 15's green, sign-in still lands on the
@@ -320,23 +331,144 @@ its failing output in the body. Criterion 12 is not one: 11's green stays minima
   **Nothing on this branch is pushed, and no PR opens, before criterion 15 is green** (the PR
   waits for criterion 16 anyway). Reviewer B accepted the interim state on that condition.
 
-### Applying the chosen design (independent of the option)
+### Applying the final design (owner-approved)
 
-- **Tokens in one place, per surface:** `globals.css` `@theme` with semantic names `surface`,
-  `ink`, `ink-muted`, `accent`, `on-accent`, `focus`, `error`, and `--font-display` /
-  `--font-body` from `src/app/fonts.ts` (`next/font/google`). `ink`, `focus`, and `error` are
-  **redefined per surface** with a `data-surface` attribute (`page`, `panel`, `called`), because
-  one focus colour cannot serve every surface (option C's basil ring on basil is 1:1). Each option
-  maps onto these names; the names go into `docs/plan.md` as a new §2.5 so #15 uses the same ones.
-- **Light mode only:** the `prefers-color-scheme: dark` block in `globals.css` is removed.
-- **One shell:** `PhoneShell` (header with brand and sign-out, one column ≤ 420 px, 20 px
-  gutters) used by home, sign-in, register, `/queue`, and `/forbidden`.
-- **Motion:** one class added when the status changes to `called`, with keyframes only inside
-  `@media (prefers-reduced-motion: no-preference)`.
-- **When:** after criterion 16, as `refactor(guest-ui): …` commits. Tests query roles, labels,
-  and `copy.ts` strings, never classes or colours, so they stay green. Then the manual check from
-  the issue's Delivery: 360 px width, WCAG AA (recorded ratios, including focus per surface),
-  keyboard-only pass, VoiceOver on the called change.
+**Sources** (outside the repo, `design/`): `guest-pages-final.html` is authoritative for layout and
+copy (phone and desktop); `14-options-r7.md` variant **V1** for the ring; `14-options-r4.md` to
+`r6.md` for the accepted base (Rice surface, basil text, Schibsted Grotesk, the R2 called moment,
+the phone type scale). Nothing in the TDD tests depends on colours or classes: tests query roles,
+labels, and `copy.ts` strings.
+
+**Surfaces and tokens (one place: `src/app/globals.css`).** A `data-surface` attribute on the
+page wrapper selects the values; `@theme` exposes them to Tailwind under the same semantic names.
+`panel` from the earlier plan is renamed **`waiting`**.
+
+| Token                  | `page` (join, sign-in, register, home, forbidden, outcome) | `waiting`      | `called`                                 |
+| ---------------------- | ---------------------------------------------------------- | -------------- | ---------------------------------------- |
+| `surface`              | Rice `#F2F5F1`                                             | Rice           | Basil `#1F4A2E`                          |
+| `ink`                  | Basil `#1F4A2E`                                            | Basil          | White `#FFFFFF`                          |
+| `ink-muted`            | Moss `#4E6355`                                             | Moss           | Sage `#CFE3D4`                           |
+| `focus`                | Basil                                                      | Basil          | White                                    |
+| `error`                | Tomato `#A12B1F`                                           | Tomato         | White (message with a left bar)          |
+| `accent` / `on-accent` | Basil / White (primary button)                             | Basil / White  | not used (no primary button)             |
+| `pill` / `on-pill`     | Mist `#E4ECE5` / Basil                                     | Mist / Basil   | White 14% over basil (`#3E634B`) / White |
+| `ring-track`           | not used                                                   | Mist `#E4ECE5` | not used (the ring is full)              |
+| `ring-arc`             | not used                                                   | Leaf `#46805A` | Saffron `#F5B700`                        |
+
+Inputs are white with a basil border (tomato on error). **Nothing else:** no Brass, Fern, or Stem
+from earlier revisions, no dark-mode block (removed; light only), and nothing from the mock page's
+own chrome (its review-page greys, `.wrap`, or `overflow-x` rules; no `overflow-x: hidden` in
+`globals.css`).
+
+**Font.** Schibsted Grotesk through `next/font/google` in `src/app/fonts.ts` (variable; weights
+400, 500, 600, 700 used), exposed as `--font-sans`. Geist and Geist Mono are removed, and the root
+`metadata.title` becomes "TableQueue".
+
+**Layout** (one shell, `src/components/phone-shell.tsx`, for home, sign-in, register, forbidden,
+and `/queue`):
+
+- **Header, phone (< 1024 px):** "TableQueue" left and a pill "Sign out" right, nothing else.
+  Signed-in pages then open the content with a quiet first line "Hi, <name>" (15 / 500,
+  `ink-muted`). Signed-out pages (home, sign-in, register) show the brand only.
+- **Header, desktop (≥ 1024 px):** brand left; "Hi, <name>" and the "Sign out" pill right; no
+  greeting line in the content.
+- **Phone column:** 24 px side gutters, 20 px between blocks (r4), forms at most 420 px.
+- **Desktop grid (from the mock, drawn at 1280 × 800):** 80 px side margins; columns
+  `540px 1fr 360px` (text left, ring right); sentence 52 / 700, facts 21 / 500, small 16; Leave
+  button 320 px wide and 56 px high; forms 420 px with 56 px fields and a 420 px button.
+- **Phone type (r4 scale; the mock's phones are miniatures, so their pixel sizes are not used):**
+  sentence 34 / 700 (called 40 / 700), the waiting sentence above the ring 24 / 600 (the mock's
+  lead line), facts 17 / 500, small 15 / 400, buttons 16 / 600 at 52 px with 10 px corners.
+- **Join, sign-in, and register share the form layout**; the join screen after a final entry
+  shows the outcome as a line with a left bar above the form ("Your number was called and
+  passed.").
+
+**Screens and copy (from the mock).** Join: "How many people are with you?", label "Party size",
+hint "Count everyone, from 1 to 20.", button "Join the waitlist"; error "Enter a party size from 1
+to 20." Waiting: the sentence ("3 parties are ahead of you." / "1 party is ahead of you." /
+"You're next."), the ring, "Number 14, party of 4", "Updates on its own.", and "Leave the
+waitlist". Called: "Your table is ready.", the ring, "Come to the host stand and say number 14.",
+"Party of 4", and "Leave the waitlist". All strings go into `copy.ts`.
+
+**The ring (V1), `src/app/(guest)/queue/queue-ring.tsx`:**
+
+- SVG, `viewBox="0 0 200 200"`, radius 87, stroke 24 (12% of the diameter) for both the track and
+  the arc. The track is a full Mist circle. The arc is Leaf with round caps drawn **inside** its
+  length (`stroke-dasharray: p·C − 24, C`, `stroke-dashoffset: −12`), rotated −90° so it starts at
+  12 o'clock and runs clockwise. No arc when p = 0.
+- **Progress (new behaviour):** `ringProgress(status, ahead)` in
+  `src/app/(guest)/queue/ring-progress.ts` returns `0.9 × (10 − min(ahead, 10)) / 10` while
+  waiting and `1` when called (a fixed ten-place scale that never closes while waiting). It lands
+  as a `feat(guest-ui)` commit with a unit test for 0 → 0.9, 1 → 0.81, 3 → 0.63, 10 → 0,
+  15 → 0, and called → 1, inside criterion 8's cycle (see the test table).
+- **Centre:** waiting with n ahead → "n" over "ahead"; 0 ahead → "Next"; called → the queue
+  number. Sizes follow the mock's proportions to the ring through container query units: count
+  29 cqi, "ahead" 6 cqi (at least 13 px), "Next" 14.5 cqi.
+- **Called:** a full saffron ring, white number, no track.
+- **Size:** 360 px on desktop; on a phone 77% of the content column, at most 260 px (the mock's
+  proportion).
+- **Accessibility:** the whole ring is `aria-hidden="true"`. The sentence, the facts line, and the
+  `StatusAnnouncer` carry the information. The mock puts a visually hidden "Your number is" in
+  the called ring; that is dropped, because the called facts line already says "say number 14"
+  and a screen reader would hear the number twice (open question 2).
+- **No animation between polls:** the arc re-renders at its new length.
+
+**Called moment (R2).** When the view sees the status change from `waiting` to `called` (the same
+moment the announcer speaks), the screen switches to `data-surface="called"` and a Rice cover
+shrinks upward once: 700 ms, `cubic-bezier(.45, .05, .35, 1)`, only inside
+`@media (prefers-reduced-motion: no-preference)`. A page that opens already called shows the basil
+screen without the motion (open question 4).
+
+**Guest name.** #2's session carries no display name: `users` has only `email`, `authenticate`
+returns `{ id, email, role }`, Auth.js keeps `email` in the JWT, and `sessionCallback` spreads
+`session.user`, so `session.user.email` is available. The greeting uses the **part of the email
+before `@`**, as stored (emails are normalized to lowercase, so "Hi, ann"). A pure
+`greetingName(email)` helper (`src/app/(guest)/queue/greeting.ts`) returns that part, or `null`
+when the email is missing, in which case no greeting is shown. It is unit-tested inside criterion
+8's cycle (the page shows "Hi, <name>" for the session guest).
+
+**Contrast (all pairs the final design uses).**
+
+| Pair                      | Ratio         | Use                                    | Needs   |
+| ------------------------- | ------------- | -------------------------------------- | ------- |
+| Basil on Rice             | 9.20:1        | All text, focus ring, field border     | 4.5 / 3 |
+| Moss on Rice              | 5.90:1        | Greeting, hints, "Updates on its own." | 4.5     |
+| Tomato on Rice / on white | 6.63 / 7.29:1 | Error text / error field border        | 4.5 / 3 |
+| Basil on white            | 10.11:1       | Text in a field                        | 4.5     |
+| Basil on Mist             | 8.39:1        | "Sign out" pill on Rice                | 4.5     |
+| Leaf on Rice / on Mist    | 4.25 / 3.88:1 | Ring arc against page and track        | 3       |
+| White on Basil            | 10.11:1       | Called text, number, focus ring        | 4.5 / 3 |
+| Sage on Basil             | 7.51:1        | Called greeting and small text         | 4.5     |
+| White on `#3E634B`        | 6.79:1        | "Sign out" pill on basil               | 4.5     |
+| Saffron on Basil          | 5.61:1        | Full ring when called                  | 3       |
+| _Mist on Rice_            | _1.10_        | _Track and pill shape: not relied on_  | —       |
+| _`#3E634B` on Basil_      | _1.49_        | _Called pill shape: not relied on_     | —       |
+
+The pill's shape is decoration: its text identifies the control (WCAG 1.4.11 does not require a
+3:1 boundary when the label identifies it), and its focus ring is basil or white at 3 px.
+
+**When:**
+
+1. Before criterion 8, one commit `refactor(guest-ui): final design tokens, font, and shared
+shell (#14)`: the tokens, the font, the root title, and the shell applied to home, sign-in,
+   register, forbidden, and the `/account` placeholder. It is visual only: no test changes, every
+   existing test stays green. The "Hi, <name>" line and the "Sign out" pill on `/queue` arrive with
+   criterion 8 (they need the session).
+2. Criteria 8–16 build their components in the final design from the start (classes in the green
+   step; layout polish in refactor steps).
+3. Before the PR, the manual check from the issue's Delivery: 360, 375, 1024, and 1280 px widths,
+   no horizontal scroll, the contrast table above, a keyboard-only pass, VoiceOver on the called
+   change, and reduced motion.
+
+**Open questions on the design (defaults chosen; the owner may change them):**
+
+1. **Phone sizes:** the mock's phones are miniatures, so the plan uses r4's phone type scale and
+   the mock's ring proportion (77% of the column, at most 260 px).
+2. **Called ring text:** drop the mock's hidden "Your number is" (the facts line says the number)?
+3. **Greeting:** the email's local part as stored ("Hi, ann"); no capitalising, no new name
+   field (out of scope for #14).
+4. **Called motion:** only when the change is seen live, not when the page opens already called.
+5. **Signed-out pages:** brand only in the header (the mock shows signed-in screens only).
 
 ### TDD order and commits
 
@@ -350,11 +482,19 @@ its failing output in the body. Criterion 12 is not one: 11's green stays minima
    `/tdd-issue 14`, red → green (→ refactor) per criterion, first-run handling for 6 and 7. The
    run is told explicitly to **stop after criterion 7 (Join again)**, i.e. after the skill's
    "criterion 7/16" status line; the skill has no built-in "stop after k".
-5. Criteria 8–16, same cycle, after review. Scopes: `queue-service` (service), `guest-ui` (app),
-   `auth` for the redirect test in 15 (`feat(guest-ui)` for its green, Q3).
-6. `refactor(guest-ui): …` design commits.
-7. `test(queue-service): gate coverage for time-zone (#14)`.
-8. `docs(plan): record join, cancel, and design tokens (#14)` (plan.md §2.3, §2.5, v5), then
+5. `chore(skill): use /tdd-issue v2 from #20 (#14)` (`de6a096`): the v2 skill files, unchanged
+   from PR #20, so criteria 8–16 are built with v2 (HW5 task 3).
+6. `refactor(guest-ui): final design tokens, font, and shared shell (#14)` (see "Applying the
+   final design", step 1).
+7. **Criteria 8–16** with `/tdd-issue 14` (v2), red → green (→ refactor) per criterion. The
+   descriptions (`4a24de8`) and criteria 1–7 already exist, and v2 has no "start at" argument, so
+   the run is told (as on criteria 1–7, through `--append-system-prompt`) to keep the existing
+   todos and begin at criterion 8. Expected first-run pass: 16. Scopes: `queue-service`
+   (service), `guest-ui` (app), `auth` for the redirect test in 15 (`feat(guest-ui)` for its
+   green, Q3). The ring mapping and the greeting helper are `feat(guest-ui)` greens inside
+   criterion 8.
+8. `test(queue-service): gate coverage for time-zone (#14)` (done early: `fa37798`).
+9. `docs(plan): record join, cancel, and design tokens (#14)` (plan.md §2.3, §2.5, v5), then
    `docs(plan): record TDD commits (#14)`.
 
 Self-check before every commit: `npm run lint && npm run format:check && npm run typecheck &&
@@ -365,6 +505,9 @@ npm test && npm run test:integration`.
 - Import `restaurantTimeZone()` from `@/lib/queue-service/time-zone`; do not write a second
   reader.
 - Use `StatusAnnouncer` from `@/components/status-announcer` and the §2.5 token names.
+- The final design's tokens are per surface (`data-surface="page" | "waiting" | "called"`)
+  in `globals.css`, with Schibsted Grotesk from `src/app/fonts.ts`; a staff row in the `called`
+  state can reuse the `called` tokens. The staff page is tablet-first and keeps its own layout.
 - After #14, every signed-in user lands on `/queue`; staff need a role-based landing (for example
   sign-in redirecting staff to the staff page).
 
@@ -403,7 +546,8 @@ npm test && npm run test:integration`.
 
 Q1 Today criterion: added to the issue before Join (criterion 1). Q2 cancel token: accepted. Q3
 `/queue`: accepted, with the redirect pinned under Access. Q4 user-event: 14.6.8, exact. Q5 HW5
-task 2: criteria 1–7.
+task 2: criteria 1–7. Q6 design: the owner finalized the guest pages (`design/guest-pages-final.html`,
+ring V1); see "Applying the final design" for its open questions.
 
 ## Plan review (round 1)
 
