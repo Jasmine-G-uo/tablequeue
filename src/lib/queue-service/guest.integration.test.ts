@@ -432,9 +432,34 @@ describe("guest queue service (PostgreSQL)", () => {
     });
   });
 
-  it.todo(
-    "**Cancel a final entry:** Cancelling an entry that is already final fails with `invalid_transition`.",
-  );
+  describe("**Cancel a final entry:** Cancelling an entry that is already final fails with `invalid_transition`.", () => {
+    // No expectedStatus token here: the token rules are criterion 14's.
+    it.each([
+      ["seated", DAY],
+      ["skipped", DAY],
+      ["cancelled", DAY],
+      ["waiting", YESTERDAY], // a leftover entry is expired, so it is final too (PRD §4.1)
+    ] as const)(
+      "refuses to cancel the guest's own %s entry of %s and leaves it unchanged",
+      async (status, serviceDay) => {
+        const guestId = await insertGuest(pool);
+        const own = await insertEntry(pool, { guestId, serviceDay, number: 3, status });
+
+        const result = await cancelEntry(pool, {
+          guestId,
+          entryId: own.id,
+          now: T2,
+          serviceDay: DAY,
+        });
+
+        expect(result).toEqual({
+          ok: false,
+          error: { code: "invalid_transition", from: status, to: "cancelled" },
+        });
+        expect(await loadQueue(pool, RESTAURANT_ID, serviceDay)).toEqual([own]);
+      },
+    );
+  });
   it.todo(
     "**Ownership:** The entry to cancel comes from the session; a request naming another guest's entry fails with `not_found` and changes nothing.",
   );
