@@ -14,11 +14,15 @@ const migrationsDir = fileURLToPath(new URL("../db/migrations/", import.meta.url
 // Vercel builds migrate through DATABASE_URL_UNPOOLED and never through PgBouncer.
 const MIGRATION_LOCK_ID = 6983016;
 
-/** Lower-cased host without Neon's "-pooler" suffix, so pooled and direct hosts compare equal. */
+/**
+ * Lower-cased host without trailing dots or Neon's "-pooler" suffix, so a fully qualified name
+ * ("host.") and the pooled and direct hosts all compare equal.
+ */
 function normalizeHost(host) {
   return host
     .trim()
     .toLowerCase()
+    .replace(/\.+$/, "")
     .replace(/-pooler(?=\.|$)/, "");
 }
 
@@ -49,14 +53,16 @@ export function migrationTarget(env) {
 
   if (onVercel && environment !== "production") {
     const label = environment === "preview" ? "Preview" : `Non-production (${environment})`;
-    const productionHost = env.PRODUCTION_DATABASE_HOST?.trim();
+    const productionHost = env.PRODUCTION_DATABASE_HOST?.trim() ?? "";
     if (productionHost && !BARE_HOST.test(productionHost)) {
       throw new Error(
         `${label} build stopped: PRODUCTION_DATABASE_HOST must be a bare host name ` +
           "(e.g. ep-xxxx.us-east-1.aws.neon.tech), not a URL; never put a password in it.",
       );
     }
-    if (!productionHost || normalizeHost(productionHost) === normalizeHost(host)) {
+    // A value made only of dots normalizes to "" and counts as unset.
+    const production = normalizeHost(productionHost);
+    if (!production || production === normalizeHost(host)) {
       throw new Error(
         `${label} build stopped: the database is production or unverified. Redeploy this ` +
           "deployment; if it fails again, check PRODUCTION_DATABASE_HOST.",
