@@ -17,6 +17,7 @@
     "db:migrate": "node --env-file-if-exists=.env.local scripts/migrate.mjs"
   },
   "dependencies": {
+    "@vercel/functions": "3.11.3",
     "bcryptjs": "^3.0.3",
     "next": "16.4.6",
     "next-auth": "^5.0.0-beta.32",
