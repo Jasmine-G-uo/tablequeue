@@ -6,20 +6,23 @@ import { StatusAnnouncer } from "@/components/status-announcer";
 import { ui } from "@/components/ui";
 import type { QueueEntry } from "@/lib/queue/queue";
 import type { GuestStatus } from "@/lib/queue-service/guest";
-import type { JoinState } from "./actions";
+import type { CancelState, JoinState } from "./actions";
 import { copy } from "./copy";
 import { QueueRing } from "./queue-ring";
 
 type JoinAction = (state: JoinState, formData: FormData) => Promise<JoinState>;
+type CancelAction = (state: CancelState, formData: FormData) => Promise<CancelState>;
 
-/** The guest's /queue screen: the join form, or their own entry (PRD US-03). */
+/** The guest's /queue screen: the join form, or their own entry (PRD US-03, US-04). */
 export function GuestQueueView({
   status,
   join,
+  cancel,
   signOut,
 }: {
   status: GuestStatus;
   join: JoinAction;
+  cancel: CancelAction;
   signOut: () => Promise<void>;
 }) {
   const { entry } = status;
@@ -44,9 +47,9 @@ export function GuestQueueView({
       {entry === null ? (
         <JoinForm join={join} />
       ) : entry.status === "called" ? (
-        <CalledEntry entry={entry} />
+        <CalledEntry entry={entry} cancel={cancel} />
       ) : entry.status === "waiting" ? (
-        <WaitingEntry entry={entry} ahead={status.partiesAhead ?? 0} />
+        <WaitingEntry entry={entry} ahead={status.partiesAhead ?? 0} cancel={cancel} />
       ) : (
         <JoinForm join={join} outcome={copy.outcome[entry.status]} />
       )}
@@ -112,7 +115,32 @@ function StatusLayout({
   );
 }
 
-function WaitingEntry({ entry, ahead }: { entry: QueueEntry; ahead: number }) {
+/**
+ * "Leave the waitlist". The hidden fields name the entry (the server only accepts the session
+ * guest's own) and the status the guest was shown, so a change in between becomes `conflict`.
+ */
+function LeaveForm({ entry, cancel }: { entry: QueueEntry; cancel: CancelAction }) {
+  const [, formAction, pending] = useActionState(cancel, undefined);
+  return (
+    <form action={formAction} className="mt-4 flex flex-col gap-3">
+      <input type="hidden" name="entryId" value={entry.id} />
+      <input type="hidden" name="expectedStatus" value={entry.status} />
+      <button type="submit" disabled={pending} className={ui.buttonQuiet}>
+        {copy.leaveButton}
+      </button>
+    </form>
+  );
+}
+
+function WaitingEntry({
+  entry,
+  ahead,
+  cancel,
+}: {
+  entry: QueueEntry;
+  ahead: number;
+  cancel: CancelAction;
+}) {
   return (
     <StatusLayout
       sentence={
@@ -124,11 +152,12 @@ function WaitingEntry({ entry, ahead }: { entry: QueueEntry; ahead: number }) {
     >
       <p className={ui.facts}>{copy.waitingFacts(entry.number, entry.partySize)}</p>
       <p className={ui.note}>{copy.updatesNote}</p>
+      <LeaveForm entry={entry} cancel={cancel} />
     </StatusLayout>
   );
 }
 
-function CalledEntry({ entry }: { entry: QueueEntry }) {
+function CalledEntry({ entry, cancel }: { entry: QueueEntry; cancel: CancelAction }) {
   return (
     <StatusLayout
       sentence={
@@ -140,6 +169,7 @@ function CalledEntry({ entry }: { entry: QueueEntry }) {
     >
       <p className={ui.facts}>{copy.calledFacts(entry.number)}</p>
       <p className={ui.note}>{copy.calledParty(entry.partySize)}</p>
+      <LeaveForm entry={entry} cancel={cancel} />
     </StatusLayout>
   );
 }

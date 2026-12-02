@@ -14,6 +14,8 @@ export const copy = {
     `Waiting, number ${number}, party of ${partySize}`,
   updatesNote: "Updates on its own.",
 
+  leaveButton: "Leave the waitlist",
+
   calledSentence: "Your table is ready.",
   calledFacts: (number: number) => `Come to the host stand and say number ${number}.`,
   calledParty: (partySize: number) => `Party of ${partySize}`,

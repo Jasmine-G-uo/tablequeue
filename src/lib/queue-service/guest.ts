@@ -8,7 +8,7 @@ import {
   validatePartySize,
   type QueueEntry,
 } from "@/lib/queue/queue";
-import { loadQueue, QUEUE_ENTRY_COLUMNS } from "./entries";
+import { compareAndSetStatus, loadQueue, QUEUE_ENTRY_COLUMNS } from "./entries";
 import type { ServiceResult } from "./errors";
 import { RESTAURANT_ID } from "./restaurant";
 
@@ -124,4 +124,34 @@ export async function guestStatus(
     day.findLast((e) => e.guestId === input.guestId); // loadQueue orders by number
   if (!entry) return { entry: null, partiesAhead: null };
   return { entry, partiesAhead: partiesAhead(day, entry.id, input.serviceDay) };
+}
+
+export interface CancelInput {
+  /** Always the session's user id, never a value from the request (plan §2.3). */
+  guestId: string;
+  /** From the form: only selects among the guest's own entries. */
+  entryId: unknown;
+  /** From the form: the status the guest was shown (optimistic-concurrency token). */
+  expectedStatus?: unknown;
+  now: Date;
+  serviceDay: string;
+}
+
+/** The guest leaves the waitlist (PRD US-04): the entry becomes `cancelled`. */
+export async function cancelEntry(
+  db: Queryable,
+  input: CancelInput,
+): Promise<ServiceResult<QueueEntry>> {
+  const { rows } = await db.query<QueueEntry>(
+    `SELECT ${QUEUE_ENTRY_COLUMNS} FROM queue_entries WHERE id = $1`,
+    [input.entryId],
+  );
+  const entry = rows[0];
+  if (!entry) return { ok: false, error: { code: "not_found" } };
+  return compareAndSetStatus(db, {
+    id: entry.id,
+    from: entry.status,
+    to: "cancelled",
+    now: input.now,
+  });
 }

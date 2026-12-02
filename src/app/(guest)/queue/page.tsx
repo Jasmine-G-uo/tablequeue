@@ -6,7 +6,7 @@ import { getPool } from "@/lib/db/pool";
 import { guestStatus } from "@/lib/queue-service/guest";
 import { serviceDayFor } from "@/lib/queue-service/service-day";
 import { restaurantTimeZone } from "@/lib/queue-service/time-zone";
-import { joinAction } from "./actions";
+import { cancelAction, joinAction } from "./actions";
 import { GuestQueueView } from "./guest-queue-view";
 import { StatusPoller } from "./status-poller";
 
@@ -31,7 +31,12 @@ async function GuestQueue() {
   return (
     <>
       <StatusPoller />
-      <GuestQueueView status={status} join={joinAction} signOut={signOutAction} />
+      <GuestQueueView
+        status={status}
+        join={joinAction}
+        cancel={cancelAction}
+        signOut={signOutAction}
+      />
     </>
   );
 }
