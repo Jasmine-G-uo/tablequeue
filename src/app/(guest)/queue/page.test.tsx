@@ -74,7 +74,22 @@ describe("guest queue page", () => {
         join: joinAction,
         cancel: cancelAction,
         signOut: signOutAction,
+        greeting: null,
       });
+    });
+  });
+
+  // The guest greeting (plan, "Guest greeting"): behaviour no criterion names.
+  describe("greeting", () => {
+    it("passes the greeting from the session guest's email to the view", async () => {
+      auth.mockResolvedValue({
+        user: { id: GUEST_ID, role: "guest", email: "sam.lee2@example.com" },
+      });
+      guestStatus.mockResolvedValue({ entry: null, partiesAhead: null });
+
+      await renderGuestQueue();
+
+      expect(GuestQueueView.mock.calls[0][0]).toMatchObject({ greeting: "Sam" });
     });
   });
 

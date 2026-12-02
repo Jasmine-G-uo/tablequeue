@@ -39,6 +39,30 @@ afterEach(cleanup);
 
 // Acceptance criteria from issue #14 (US-03, PRD §6.4).
 describe("GuestQueueView", () => {
+  // The guest greeting (plan, "Guest greeting"): behaviour no criterion names.
+  describe("greeting", () => {
+    it("greets the guest by name when there is one", () => {
+      render(
+        <GuestQueueView
+          status={{ entry: null, partiesAhead: null }}
+          join={join}
+          cancel={cancel}
+          signOut={signOut}
+          greeting="Sam"
+        />,
+      );
+
+      // One line for phones and one beside Sign out for desktops; CSS shows exactly one.
+      expect(screen.getAllByText("Hi, Sam").length).toBeGreaterThan(0);
+    });
+
+    it("shows no greeting without a name", () => {
+      renderView({ entry: null, partiesAhead: null });
+
+      expect(screen.queryByText(/^Hi,/)).not.toBeInTheDocument();
+    });
+  });
+
   describe("**Status page:** With no active entry, the page shows the join form; with one, it shows the queue number, party size, status, and (while `waiting`) parties ahead.", () => {
     it("shows the join form when the guest has no active entry", () => {
       renderView({ entry: null, partiesAhead: null });
