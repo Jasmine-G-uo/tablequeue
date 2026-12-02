@@ -115,16 +115,30 @@ function StatusLayout({
   );
 }
 
+function cancelRefusedMessage(state: CancelState): string | null {
+  const code = state?.body.code;
+  if (code === "conflict" || code === "not_found" || code === "invalid_transition") {
+    return copy.cancelRefused[code];
+  }
+  return null;
+}
+
 /**
  * "Leave the waitlist". The hidden fields name the entry (the server only accepts the session
  * guest's own) and the status the guest was shown, so a change in between becomes `conflict`.
  */
 function LeaveForm({ entry, cancel }: { entry: QueueEntry; cancel: CancelAction }) {
-  const [, formAction, pending] = useActionState(cancel, undefined);
+  const [state, formAction, pending] = useActionState(cancel, undefined);
+  const refused = cancelRefusedMessage(state);
   return (
     <form action={formAction} className="mt-4 flex flex-col gap-3">
       <input type="hidden" name="entryId" value={entry.id} />
       <input type="hidden" name="expectedStatus" value={entry.status} />
+      {refused ? (
+        <p role="alert" className={ui.notice}>
+          {refused}
+        </p>
+      ) : null}
       <button type="submit" disabled={pending} className={ui.buttonQuiet}>
         {copy.leaveButton}
       </button>

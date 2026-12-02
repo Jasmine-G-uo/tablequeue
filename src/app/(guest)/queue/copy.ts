@@ -15,6 +15,13 @@ export const copy = {
   updatesNote: "Updates on its own.",
 
   leaveButton: "Leave the waitlist",
+  /** Shown above the Leave button when the cancel is refused, by the result's code. */
+  cancelRefused: {
+    conflict: "Your place just changed. Here's where it stands now.",
+    not_found: "That place in line isn't yours or no longer exists. Here's your status.",
+    // A fallback: the shown-status token normally turns this case into conflict.
+    invalid_transition: "Your visit has already ended, so there's nothing to leave.",
+  },
 
   calledSentence: "Your table is ready.",
   calledFacts: (number: number) => `Come to the host stand and say number ${number}.`,

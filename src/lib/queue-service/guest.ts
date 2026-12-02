@@ -8,6 +8,7 @@ import {
   transition,
   validatePartySize,
   type QueueEntry,
+  type QueueStatus,
 } from "@/lib/queue/queue";
 import { compareAndSetStatus, loadQueue, QUEUE_ENTRY_COLUMNS } from "./entries";
 import type { ServiceResult } from "./errors";
@@ -138,6 +139,18 @@ export interface CancelInput {
   serviceDay: string;
 }
 
+const STATUSES: ReadonlySet<unknown> = new Set<QueueStatus>([
+  "waiting",
+  "called",
+  "seated",
+  "skipped",
+  "cancelled",
+]);
+
+function isStatus(value: unknown): value is QueueStatus {
+  return STATUSES.has(value);
+}
+
 /** Any UUID in its canonical text form; anything else must not reach a `uuid` column (22P02). */
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -156,6 +169,13 @@ export async function cancelEntry(
   );
   const entry = rows[0];
   if (!entry) return { ok: false, error: { code: "not_found" } };
+  // The status the guest was shown. If it changed since, another request won (PRD §4.2), in
+  // whichever order the two arrived. Not a status at all counts as not sent. It can only turn a
+  // would-be success into conflict; the rules below still decide everything else.
+  const shown = isStatus(input.expectedStatus) ? input.expectedStatus : undefined;
+  if (shown !== undefined && shown !== entry.status) {
+    return { ok: false, error: { code: "conflict" } };
+  }
   // The domain rules: role, ownership (not_found), then expiry and the status table.
   const allowed = transition(
     entry,
