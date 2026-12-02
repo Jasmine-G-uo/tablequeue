@@ -35,8 +35,9 @@ export async function registerAction(_prev: FormState, formData: FormData): Prom
     await signIn("credentials", { email, password, redirectTo: "/queue" });
   } catch (error) {
     // The account exists even if this sign-in failed (e.g. the email was locked beforehand).
-    if (error instanceof AuthError)
+    if (error instanceof AuthError) {
       return refused("Your account was created. Please sign in.", email);
+    }
     throw error;
   }
 }
