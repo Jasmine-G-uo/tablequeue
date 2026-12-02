@@ -67,6 +67,7 @@ function surfaceFor(status: string | null): Surface {
 /** The join screen; after a final entry, its outcome as a line with a left bar above the form. */
 function JoinForm({ join, outcome }: { join: JoinAction; outcome?: string }) {
   const [state, formAction, pending] = useActionState(join, undefined);
+  const invalid = state?.body.fields?.partySize === "invalid_party_size";
   return (
     <div className="flex w-full max-w-[420px] flex-col gap-5">
       {outcome ? <p className={ui.notice}>{outcome}</p> : null}
@@ -82,12 +83,20 @@ function JoinForm({ join, outcome }: { join: JoinAction; outcome?: string }) {
             type="text"
             inputMode="numeric"
             autoComplete="off"
-            aria-describedby="party-size-hint"
+            // React resets the form after the action; give back what the guest typed.
+            defaultValue={state?.values?.partySize}
+            aria-invalid={invalid || undefined}
+            aria-describedby={invalid ? "party-size-hint party-size-error" : "party-size-hint"}
             className={ui.field}
           />
           <p id="party-size-hint" className={ui.hint}>
             {copy.partySizeHint}
           </p>
+          {invalid ? (
+            <p id="party-size-error" className={ui.error}>
+              {copy.partySizeError}
+            </p>
+          ) : null}
         </div>
         {state?.status === 401 ? <SignedOut /> : null}
         <button type="submit" disabled={pending} className={ui.buttonPrimary}>

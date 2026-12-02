@@ -4,6 +4,7 @@ export const copy = {
   partySizeLabel: "Party size",
   partySizeHint: "Count everyone, from 1 to 20.",
   joinButton: "Join the waitlist",
+  partySizeError: "Enter a party size from 1 to 20.",
 
   partiesAhead(ahead: number): string {
     if (ahead === 0) return "You're next.";
