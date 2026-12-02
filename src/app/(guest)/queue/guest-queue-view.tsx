@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useActionState, useState, type ReactNode } from "react";
 import { PhoneShell, type Surface } from "@/components/phone-shell";
 import { StatusAnnouncer } from "@/components/status-announcer";
@@ -65,7 +66,7 @@ function surfaceFor(status: string | null): Surface {
 
 /** The join screen; after a final entry, its outcome as a line with a left bar above the form. */
 function JoinForm({ join, outcome }: { join: JoinAction; outcome?: string }) {
-  const [, formAction, pending] = useActionState(join, undefined);
+  const [state, formAction, pending] = useActionState(join, undefined);
   return (
     <div className="flex w-full max-w-[420px] flex-col gap-5">
       {outcome ? <p className={ui.notice}>{outcome}</p> : null}
@@ -88,6 +89,7 @@ function JoinForm({ join, outcome }: { join: JoinAction; outcome?: string }) {
             {copy.partySizeHint}
           </p>
         </div>
+        {state?.status === 401 ? <SignedOut /> : null}
         <button type="submit" disabled={pending} className={ui.buttonPrimary}>
           {copy.joinButton}
         </button>
@@ -115,6 +117,18 @@ function StatusLayout({
   );
 }
 
+/** The session ended while the guest was on the page (401 from an action). */
+function SignedOut() {
+  return (
+    <p role="alert" className={ui.notice}>
+      <span>{copy.signedOut}</span>{" "}
+      <Link href="/sign-in" className={ui.link}>
+        {copy.signInLink}
+      </Link>
+    </p>
+  );
+}
+
 function cancelRefusedMessage(state: CancelState): string | null {
   const code = state?.body.code;
   if (code === "conflict" || code === "not_found" || code === "invalid_transition") {
@@ -134,6 +148,7 @@ function LeaveForm({ entry, cancel }: { entry: QueueEntry; cancel: CancelAction 
     <form action={formAction} className="mt-4 flex flex-col gap-3">
       <input type="hidden" name="entryId" value={entry.id} />
       <input type="hidden" name="expectedStatus" value={entry.status} />
+      {state?.status === 401 ? <SignedOut /> : null}
       {refused ? (
         <p role="alert" className={ui.notice}>
           {refused}

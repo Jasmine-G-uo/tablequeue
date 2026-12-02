@@ -23,7 +23,7 @@ export async function registerAction(_prev: FormState, formData: FormData): Prom
   if (!result.ok) return { error: MESSAGES[result.error.code] };
   try {
     // signIn redirects on success by throwing Next's redirect signal, so nothing runs after it.
-    await signIn("credentials", { email, password, redirectTo: "/account" });
+    await signIn("credentials", { email, password, redirectTo: "/queue" });
   } catch (error) {
     // The account exists even if this sign-in failed (e.g. the email was locked beforehand).
     if (error instanceof AuthError) return { error: "Your account was created. Please sign in." };
@@ -36,7 +36,7 @@ export async function signInAction(_prev: FormState, formData: FormData): Promis
     await signIn("credentials", {
       email: formData.get("email"),
       password: formData.get("password"),
-      redirectTo: "/account",
+      redirectTo: "/queue",
     });
   } catch (error) {
     // Any credentials failure, including a lockout, gets the same message (PRD US-01).

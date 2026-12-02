@@ -2,6 +2,7 @@
 
 import { refresh } from "next/cache";
 import { auth } from "@/auth";
+import { requireGuest, type GuardResult } from "@/lib/auth/guards";
 import { getPool } from "@/lib/db/pool";
 import { cancelEntry, joinQueue } from "@/lib/queue-service/guest";
 import { toHttpError, type HttpError } from "@/lib/queue-service/http";
@@ -9,14 +10,21 @@ import { serviceDayFor } from "@/lib/queue-service/service-day";
 import { restaurantTimeZone } from "@/lib/queue-service/time-zone";
 import { partySizeFromForm } from "./party-size";
 
+/** 401 for no session, 403 for staff (PRD §6.2); nothing else runs. */
+function denied(guard: Extract<GuardResult, { ok: false }>): HttpError {
+  return { status: guard.status, body: { code: guard.code } };
+}
+
 /** `values` gives the form back what the guest typed, since React resets it after the action. */
 export type JoinState = (HttpError & { values?: { partySize: string } }) | undefined;
 
 export async function joinAction(_prev: JoinState, formData: FormData): Promise<JoinState> {
   // First, so a missing setting stops the request instead of using the server's zone.
   const timeZone = restaurantTimeZone();
-  const guestId = (await auth())?.user?.id;
-  if (!guestId) throw new Error("Not signed in");
+  // Role and session on the server, before anything else runs (PRD §6.2, AD-7).
+  const guard = await requireGuest(() => auth());
+  if (!guard.ok) return denied(guard);
+  const guestId = guard.user.id;
   const now = new Date();
   const typed = formData.get("partySize");
   const result = await joinQueue(getPool(), {
@@ -40,8 +48,9 @@ export type CancelState = HttpError | undefined;
 export async function cancelAction(_prev: CancelState, formData: FormData): Promise<CancelState> {
   // First, so a missing setting stops the request instead of using the server's zone.
   const timeZone = restaurantTimeZone();
-  const guestId = (await auth())?.user?.id;
-  if (!guestId) throw new Error("Not signed in");
+  const guard = await requireGuest(() => auth());
+  if (!guard.ok) return denied(guard);
+  const guestId = guard.user.id;
   const now = new Date();
   const result = await cancelEntry(getPool(), {
     guestId,

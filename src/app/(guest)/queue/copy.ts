@@ -37,6 +37,10 @@ export const copy = {
     skipped: "Your number was called and passed.",
   },
 
+  /** When an action finds the session gone (401); an 8 h session can end while a guest waits. */
+  signedOut: "You've been signed out. Sign in again to see your place.",
+  signInLink: "Sign in",
+
   ringAhead: "ahead",
   ringNext: "Next",
 } as const;
