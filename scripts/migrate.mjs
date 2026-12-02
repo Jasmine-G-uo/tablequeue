@@ -22,16 +22,20 @@ function normalizeHost(host) {
     .replace(/-pooler(?=\.|$)/, "");
 }
 
+// A bare host name: letters, digits, dots and hyphens. Rejects URLs, ports, paths and credentials.
+const BARE_HOST = /^[a-z0-9.-]+$/i;
+
 /**
  * Picks the database the migrate CLI runs against and describes it for the build log.
- * Throws instead of guessing: on Vercel the direct URL is required, and a preview build never
- * migrates the production host (static Preview URLs point at production until Neon injects the
- * preview branch's URL).
+ * Throws instead of guessing: on Vercel the direct URL is required, and every Vercel build except
+ * production must prove it is not migrating the production host (static Preview URLs point at
+ * production until Neon injects the preview branch's URL). A missing or malformed
+ * PRODUCTION_DATABASE_HOST fails closed, and its value is never echoed.
  * @param {Record<string, string | undefined>} env
  * @returns {{ url: string, description: string }}
  */
 export function migrationTarget(env) {
-  const onVercel = Boolean(env.VERCEL);
+  const onVercel = Boolean(env.VERCEL || env.VERCEL_ENV);
   const url = env.DATABASE_URL_UNPOOLED || (onVercel ? undefined : env.DATABASE_URL);
   if (!url) {
     throw new Error(
@@ -41,13 +45,20 @@ export function migrationTarget(env) {
     );
   }
   const host = new URL(url).hostname;
-  const environment = env.VERCEL_ENV || "local";
+  const environment = env.VERCEL_ENV || (onVercel ? "unknown" : "local");
 
-  if (environment === "preview") {
+  if (onVercel && environment !== "production") {
+    const label = environment === "preview" ? "Preview" : `Non-production (${environment})`;
     const productionHost = env.PRODUCTION_DATABASE_HOST?.trim();
+    if (productionHost && !BARE_HOST.test(productionHost)) {
+      throw new Error(
+        `${label} build stopped: PRODUCTION_DATABASE_HOST must be a bare host name ` +
+          "(e.g. ep-xxxx.us-east-1.aws.neon.tech), not a URL; never put a password in it.",
+      );
+    }
     if (!productionHost || normalizeHost(productionHost) === normalizeHost(host)) {
       throw new Error(
-        "Preview build stopped: the database is production or unverified. Redeploy this " +
+        `${label} build stopped: the database is production or unverified. Redeploy this ` +
           "deployment; if it fails again, check PRODUCTION_DATABASE_HOST.",
       );
     }
