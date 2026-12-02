@@ -186,7 +186,7 @@ Q1 decided: the owner added the Today criterion to issue #14, before Join:
 | `src/components/phone-shell.tsx`                                                      | new         | Shared wrapper (`data-surface`), header (brand, "Sign out" pill), and column; desktop grid ≥ 1024 px; rendered by each page, not a layout |
 | `src/app/(guest)/queue/queue-ring.tsx`                                                | new         | The V1 ring (SVG, `aria-hidden`), sized by its column                                                                                     |
 | `src/lib/guest-ui/ring-progress.ts` + `.test.ts`                                      | new         | `ringProgress(status, ahead)`: the fixed ten-place scale (unit; coverage line in its first green)                                         |
-| `src/lib/guest-ui/greeting.ts` + `.test.ts`                                           | new         | `greetingName(…)`: the greeting rule, isolated (unit; after criterion 16; rule TBD by the owner)                                          |
+| `src/lib/guest-ui/greeting.ts` + `.test.ts`                                           | new         | `greetingName(…)`: the greeting rule, isolated (unit; after criterion 16; the owner's rule)                                               |
 | `src/app/page.tsx`, `(auth)/*/page.tsx`, `credentials-form.tsx`, `forbidden/page.tsx` | changed     | Use the shell and tokens (no behavior change)                                                                                             |
 | `test/db.ts`                                                                          | changed     | `insertGuest`, `insertEntry` (also raises the counter), `waitForLockWaiters`                                                              |
 | `package.json`, `package-lock.json`                                                   | changed     | `@testing-library/user-event` 14.6.8 (dev, exact)                                                                                         |
@@ -437,9 +437,11 @@ shrinks upward once: 700 ms, `cubic-bezier(.45, .05, .35, 1)`, only inside
 screen without the motion (open question 4).
 
 **Guest greeting (its own commit, after criterion 16; reviewer B's B2).** The owner wants the
-greeting, but how the name is derived is **TBD (owner)**. Options under discussion: the email's
-local part as stored ("Hi, ann"), the local part capitalised ("Hi, Ann"), or a real display-name
-field (a registration change in #2's area). What is known: #2's session has no display name
+greeting, and **decided the rule** (after the review of `4a6bece`): take the email's local part
+(before `@`), cut it at the first `.`, `_`, or digit, then capitalise the first letter and
+lower-case the rest. `sam.lee2@example.com` → "Hi, Sam"; `ann@example.com` → "Hi, Ann". If the result
+is empty (for example `123@example.com`), no greeting is shown. The unit tests for these cases are
+written first. The source is the session email: #2's session has no display name
 (`users` has only `email`; `authenticate` returns `{ id, email, role }`; Auth.js keeps `email` in
 the JWT and `sessionCallback` spreads `session.user`, so `session.user.email` is available).
 
@@ -449,7 +451,9 @@ the JWT and `sessionCallback` spreads `session.user`, so `session.user.email` is
 - It lands as its own `feat(guest-ui): greet the signed-in guest (#14)` after criterion 16, with
   its own unit test written first (and a coverage line), outside any criterion's `describe`. It
   is behaviour no criterion names, listed below.
-- Until the owner decides, the exact rule stays "TBD (owner)" here.
+- Test cases (the owner's rule, neutral example addresses): `sam.lee2@example.com` → `"Sam"`, `ann@example.com` → `"Ann"`,
+  `123@example.com` → `null`, plus `ANN_B@example.com` → `"Ann"` (cut at `_`, lower-case the rest) and a
+  missing email → `null`.
 
 **Contrast (all pairs the final design uses).**
 
@@ -481,7 +485,7 @@ shared shell (#14)` (user-visible, so `feat`, not `refactor`; it sits outside th
    arrives with criterion 8.
 2. Criteria 8–16 build their components in the final design from the start (classes in the green
    step; layout polish in refactor steps).
-3. After criterion 16: the greeting commit (rule from the owner).
+3. After criterion 16: the greeting commit (the owner's rule, see "Guest greeting").
 4. Before the PR, the manual check from the issue's Delivery: 360, 375, 1024, and 1280 px widths,
    no horizontal scroll, the contrast table above, a keyboard-only pass, VoiceOver on the called
    change, and reduced motion.
@@ -492,7 +496,7 @@ shared shell (#14)` (user-visible, so `feat`, not `refactor`; it sits outside th
    most 260 px; about 240 px at 360 px wide). Decided.
 2. **Called ring text:** the mock's hidden "Your number is" is dropped; the ring is `aria-hidden`
    and the facts line says the number. Decided.
-3. **Greeting rule:** TBD (owner); see "Guest greeting".
+3. **Greeting rule:** decided by the owner; see "Guest greeting".
 4. **Called motion:** only when the change is seen live, not when the page opens already called.
    Decided.
 5. **Signed-out pages:** brand only in the header; home keeps its own sign-in and register links.
@@ -507,7 +511,7 @@ shared shell (#14)` (user-visible, so `feat`, not `refactor`; it sits outside th
 | `src/lib/guest-ui/ring-progress.ts`                     | **Yes**      | Criterion 8's red and green, with its unit test and coverage line |
 | `src/app/(guest)/queue/queue-ring.tsx`                  | No (drawing) | Criterion 8's green                                               |
 | `src/app/(guest)/queue/copy.ts`                         | No (strings) | The first criterion that needs each string                        |
-| `src/lib/guest-ui/greeting.ts`                          | **Yes**      | Its own commit after criterion 16 (rule TBD by the owner)         |
+| `src/lib/guest-ui/greeting.ts`                          | **Yes**      | Its own commit after criterion 16 (the owner's rule)              |
 | Test helpers in `test/db.ts`                            | No           | Red commits (v2 counts `test/` as test files)                     |
 
 New dependencies: none (user-event is already in, `8bc51be`). Defensive branches accepted without a
@@ -594,7 +598,8 @@ npm test && npm run test:integration`.
 
 Q1 Today criterion: added to the issue before Join (criterion 1). Q2 cancel token: accepted. Q3
 `/queue`: accepted, with the redirect pinned under Access. Q4 user-event: 14.6.8, exact. Q5 HW5
-task 2: criteria 1–7. Q6 design: the owner finalized the guest pages (`design/guest-pages-final.html`,
+task 2: criteria 1–7. Q7: the owner approved "Waiting, number 14, party of 4" on the waiting facts line and the
+greeting rule (see "Guest greeting"). Q6 design: the owner finalized the guest pages (`design/guest-pages-final.html`,
 ring V1); see "Applying the final design" for its open questions.
 
 ## Plan review (round 1)
