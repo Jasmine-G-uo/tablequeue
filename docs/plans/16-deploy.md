@@ -17,8 +17,14 @@ variables and connection pooling._
   and every push to `main` deploys production (criterion 1 is met by the import).
 - Vercel env vars: `RESTAURANT_TIME_ZONE` (Production + Preview) and `AUTH_SECRET` (separate
   Sensitive values for Production and Preview).
-- Neon is being connected through **Vercel Storage** (the Vercel-managed integration) for
-  Production + Preview, with "Create database branch for deployment" on Preview and no prefix.
+- Neon is connected through **Vercel Storage** (the Vercel-managed integration), confirmed from
+  the owner's Vercel screen: resource `tablequeue-db` (region `iad1`, Free plan, no Better Auth,
+  no Realtime), connected for Production + Preview. "Create database branch for deployment" is
+  on for Preview only, not Production. The custom prefix is `DATABASE`, which gives the names
+  `DATABASE_URL` (pooled, through PgBouncer) and `DATABASE_URL_UNPOOLED` (direct), plus
+  `PGHOST` and the rest. "Sensitive" is on, so the values are write-only in Vercel.
+- Nothing has been redeployed since the database was connected. The current production
+  deployment runs against an empty database with no schema.
 - GitHub secret scanning and push protection are enabled. `gh api repos/Jasmine-G-uo/tablequeue`
   returns `secret_scanning: enabled`, `secret_scanning_push_protection: enabled`, and
   `secret_scanning_non_provider_patterns: disabled`. The repository is public.
@@ -137,19 +143,19 @@ max: 5 })` per server instance. It sets no SSL options and no idle timeout. `src
 "Secret" is Vercel's current name for what the dashboard used to call Sensitive (write-only
 after saving).
 
-| Variable                                              | Local (`.env.local`)                         | CI (workflow `env`)       | Preview (Vercel)                                                      | Production (Vercel)                                   | Type in Vercel      |
-| ----------------------------------------------------- | -------------------------------------------- | ------------------------- | --------------------------------------------------------------------- | ----------------------------------------------------- | ------------------- |
-| `DATABASE_URL`                                        | docker compose URL                           | throwaway service URL     | injected per deploy by Neon: pooled URL of `preview/<git-branch>`     | Neon integration: pooled URL of the production branch | integration-managed |
-| `DATABASE_URL_UNPOOLED`                               | unset (falls back to `DATABASE_URL`)         | unset                     | injected per deploy by Neon: direct URL of `preview/<git-branch>`     | Neon integration: direct URL                          | integration-managed |
-| `TEST_DATABASE_URL`                                   | docker test database                         | throwaway service URL     | not set                                                               | not set                                               | —                   |
-| `AUTH_SECRET`                                         | own random value                             | throwaway string          | own random value (done)                                               | own random value, different from Preview (done)       | Secret              |
-| `RESTAURANT_TIME_ZONE`                                | `America/Los_Angeles`                        | `America/Los_Angeles`     | `America/Los_Angeles` (done)                                          | `America/Los_Angeles` (done)                          | Config              |
-| `AUTH_TRUST_HOST`                                     | `true`, only for `next start`                | not set                   | **not set** (`VERCEL=1` covers it)                                    | **not set**                                           | —                   |
-| `AUTH_URL`                                            | not set                                      | not set                   | **never set**                                                         | **never set**                                         | —                   |
-| `PRODUCTION_DATABASE_HOST` (if open question 1 = yes) | not set                                      | not set                   | production branch's direct host, e.g. `ep-….neon.tech` (not a secret) | not set                                               | Config              |
-| Staff seed variables (named in #15)                   | only in the one-off shell that runs the seed | throwaway values in tests | not set                                                               | not set                                               | —                   |
-| `VERCEL`, `VERCEL_ENV`                                | —                                            | —                         | system (auto)                                                         | system (auto)                                         | —                   |
-| `PG*`, `POSTGRES_*`, `NEON_PROJECT_ID`                | —                                            | —                         | injected, unused                                                      | injected, unused                                      | integration-managed |
+| Variable                                              | Local (`.env.local`)                         | CI (workflow `env`)       | Preview (Vercel)                                                      | Production (Vercel)                                   | Type in Vercel                 |
+| ----------------------------------------------------- | -------------------------------------------- | ------------------------- | --------------------------------------------------------------------- | ----------------------------------------------------- | ------------------------------ |
+| `DATABASE_URL`                                        | docker compose URL                           | throwaway service URL     | injected per deploy by Neon: pooled URL of `preview/<git-branch>`     | Neon integration: pooled URL of the production branch | integration-managed, Sensitive |
+| `DATABASE_URL_UNPOOLED`                               | unset (falls back to `DATABASE_URL`)         | unset                     | injected per deploy by Neon: direct URL of `preview/<git-branch>`     | Neon integration: direct URL                          | integration-managed, Sensitive |
+| `TEST_DATABASE_URL`                                   | docker test database                         | throwaway service URL     | not set                                                               | not set                                               | —                              |
+| `AUTH_SECRET`                                         | own random value                             | throwaway string          | own random value (done)                                               | own random value, different from Preview (done)       | Secret                         |
+| `RESTAURANT_TIME_ZONE`                                | `America/Los_Angeles`                        | `America/Los_Angeles`     | `America/Los_Angeles` (done)                                          | `America/Los_Angeles` (done)                          | Config                         |
+| `AUTH_TRUST_HOST`                                     | `true`, only for `next start`                | not set                   | **not set** (`VERCEL=1` covers it)                                    | **not set**                                           | —                              |
+| `AUTH_URL`                                            | not set                                      | not set                   | **never set**                                                         | **never set**                                         | —                              |
+| `PRODUCTION_DATABASE_HOST` (if open question 1 = yes) | not set                                      | not set                   | production branch's direct host, e.g. `ep-….neon.tech` (not a secret) | not set                                               | Config                         |
+| Staff seed variables (named in #15)                   | only in the one-off shell that runs the seed | throwaway values in tests | not set                                                               | not set                                               | —                              |
+| `VERCEL`, `VERCEL_ENV`                                | —                                            | —                         | system (auto)                                                         | system (auto)                                         | —                              |
+| `PG*`, `POSTGRES_*`, `NEON_PROJECT_ID`                | —                                            | —                         | injected, unused                                                      | injected, unused                                      | integration-managed, Sensitive |
 
 ### Files
 
@@ -252,12 +258,14 @@ Preview isolation proof, on this PR's preview deployment:
 
 After merge (production):
 
-1. The production build log shows `migrating ep-BBB… (production)` and `applied 001_users.sql`
-   and the rest, or nothing to apply if already applied. Confirm in the Neon SQL editor on the
+1. The production database has no schema until then. Merging this PR triggers the first
+   production build that migrates. The build log shows `migrating ep-BBB… (production)` and
+   one `applied …` line for every file in `db/migrations/`. Confirm in the Neon SQL editor on the
    production branch: `SELECT name, applied_at FROM schema_migrations ORDER BY name;`.
 
 After #15 merges (staff seed against production). The owner runs this, never Claude. Copy the
-production branch's **direct** connection string from the Neon console. The script name and
+production branch's **direct** connection string from the Neon console. The Vercel copy is
+Sensitive, so it can't be read back or pulled with `vercel env pull`. The script name and
 variable names are the ones #15 adds to `package.json` and `.env.example`; `db:seed-staff`,
 `STAFF_EMAIL`, and `STAFF_PASSWORD` below are placeholders until then:
 
@@ -302,14 +310,17 @@ profile for staff):
 1. **Preview guard:** add the Preview-only `PRODUCTION_DATABASE_HOST` variable and check (one
    owner click), or rely on the build-log proof alone? Recommended: add it, because a missing
    override would otherwise silently migrate production.
-2. **Static Preview `DATABASE_URL`:** does Vercel list the integration's `DATABASE_URL` for the
-   Preview environment, and does it point at the production branch? The owner can check under
-   Settings → Environment Variables. If it is listed and can be unscoped from Preview, unscoping
-   it gives the same fail-closed result as question 1 with no extra variable.
+2. **Static Preview `DATABASE_URL`:** the owner's screen shows the integration connected for
+   Preview, so Vercel most likely stores static Preview values. They are Sensitive and can't be
+   read back. Per Neon's docs these values are what a preview deployment falls back to when the
+   per-deployment override is missing, and they probably point at the production branch.
+   Integration-managed variables most likely can't be unscoped by hand. This makes the guard in
+   question 1 the practical fail-closed check.
 3. **Production data in previews:** preview branches copy the Neon default branch. Should the
    owner make a data-free `dev` branch the Neon default, keeping production as the integration's
    production branch, so previews never copy real users? Recommended at this scope: accept the
-   copy for now and record it, since there are no real guests yet.
+   copy for now and record it. Production is still empty, so no real guest data exists to copy
+   yet.
 4. **Partner access to previews:** Vercel Authentication blocks the partner on a Hobby team.
    Turn off Vercel Authentication for previews, or rely on the owner's checks? Previews hold
    only preview-branch data.
