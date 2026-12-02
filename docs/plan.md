@@ -1,8 +1,8 @@
 # TableQueue — Architecture and Delivery Plan
 
-- Status: v4 (Sprint 2) — v2 revised after [independent review](reviews/plan-review.md); v3 settles the queue-domain interface (#3); v4 records the queue-service errors and HTTP mapping (#9)
+- Status: v5 (Sprint 2) — v2 revised after [independent review](reviews/plan-review.md); v3 settles the queue-domain interface (#3); v4 records the queue-service errors and HTTP mapping (#9); v5 records the guest join and cancel rules and the design tokens (#14)
 - Spec: [PRD.md](PRD.md)
-- Last updated: 2026-11-30
+- Last updated: 2026-12-01
 
 ## 1. Approach
 
@@ -134,6 +134,27 @@ LIMIT 1 FOR UPDATE SKIP LOCKED`, then the compare-and-set above, in one transact
   is well-formed and allowed, but conflicts with the current state of the queue (the guest
   already holds an active entry; nothing is waiting). `already_in_queue` returns the guest's
   own entry. 400 stays for malformed input and 404 for entries the caller may not see.
+- **Join** (`src/lib/queue-service/guest.ts`, #14): one transaction runs the domain `canJoin` on
+  the guest's own entries of the day, then the counter upsert above, then the insert. A `23505`
+  on `queue_entries_one_active_per_guest` is caught **outside** the transaction (inside it, any
+  query would fail with `25P02`); the guest's active entry is reloaded and returned as
+  `already_in_queue`, or `conflict` if it has already left `waiting`/`called`. Any other error
+  is rethrown. The form's party size is converted once at the boundary (1–2 digits → number,
+  anything else unchanged) and `validatePartySize` decides.
+- **Cancel** (#14): the entry is looked up by id **and** `guest_id = session` (a malformed or
+  foreign id is `not_found`). The form also sends `expectedStatus`, the status the guest was
+  shown: if it is a valid status and differs from the row, the result is `conflict`; then the
+  domain `transition` and the compare-and-set run as usual. So `invalid_transition` comes back
+  only when `expectedStatus` is absent or equal to the row's status, and a lost race is
+  `conflict` in every order. The token can only turn a would-be success into `conflict`; it is
+  never an authorization input.
+- **Actions** (#14): every guest server action calls `requireGuest` first, takes the guest id
+  from the session, and calls `refresh()` after every service call (success or error), so a
+  refused join or cancel re-renders the page with the guest's current entry.
+- **Restaurant time zone** (`src/lib/queue-service/time-zone.ts`, #14): `restaurantTimeZone()`
+  reads `RESTAURANT_TIME_ZONE` and throws an error naming the variable when it is missing, empty,
+  or not accepted by `Intl.DateTimeFormat`. Pages and actions call it before anything that
+  depends on "today"; the staff side (#15) imports the same reader.
 
 ### 2.4 Test setup
 
@@ -147,6 +168,25 @@ LIMIT 1 FOR UPDATE SKIP LOCKED`, then the compare-and-set above, in one transact
 - CI runs integration tests against a `postgres:17` service container (#1).
 - queue-domain gates at ≥70% coverage (course minimum) and aims for ~90% branches, with a table
   test over every status × target × role combination.
+
+### 2.5 Design tokens and shared UI (#14)
+
+The owner-approved guest design (#14) defines tokens that the staff page (#15) reuses.
+
+- **Tokens live in one place**, `src/app/globals.css`, and are exposed to Tailwind with
+  `@theme inline` under semantic names: `surface`, `ink`, `ink-muted`, `focus`, `error`,
+  `accent`, `on-accent`, `pill`, `on-pill`, `field`, `ring-track`, `ring-arc`, and
+  `called-cover`.
+- **Surfaces:** a `data-surface` attribute on a page's full-height wrapper picks the values:
+  `page` (forms and outcomes), `waiting`, and `called`. `ink`, `focus`, and `error` change per
+  surface, so focus rings and errors keep their contrast on every background. Light mode only.
+- **Font:** Schibsted Grotesk through `next/font` (`src/app/fonts.ts`), as `--font-sans`.
+- **Shared components:** `PhoneShell` (`src/components/phone-shell.tsx`: the wrapper, the header
+  with the brand, an optional greeting, and the "Sign out" pill, and the content area; each page
+  renders it, not a layout, so the page decides the surface), the class names in
+  `src/components/ui.ts`, and `StatusAnnouncer` (`src/components/status-announcer.tsx`, one
+  `role="status"` region that never remounts).
+- **Motion:** only inside `prefers-reduced-motion: no-preference`.
 
 ## 3. Delivery
 
@@ -184,6 +224,10 @@ LIMIT 1 FOR UPDATE SKIP LOCKED`, then the compare-and-set above, in one transact
 
 ## 5. Change log
 
+- **v5 (#14):** §2.3 records the guest join (the `23505` handling), cancel (session-scoped lookup
+  and the `expectedStatus` rule), the actions' `requireGuest` and `refresh()`, and the shared
+  restaurant time-zone reader; new §2.5 records the design tokens, surfaces, font, and shared UI
+  components that #15 reuses.
 - **v4 (#9):** §2.3 records the queue-service `ServiceError` / `ServiceResult`, where
   `compareAndSetStatus`, `loadQueue`, `QUEUE_ENTRY_COLUMNS`, `RESTAURANT_ID`, and `serviceDayFor`
   live, and the error → HTTP mapping, including 409 for `already_in_queue` and `queue_empty`,
