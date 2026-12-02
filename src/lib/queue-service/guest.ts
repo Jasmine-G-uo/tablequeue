@@ -5,6 +5,7 @@ import {
   activeQueue,
   canJoin,
   partiesAhead,
+  transition,
   validatePartySize,
   type QueueEntry,
 } from "@/lib/queue/queue";
@@ -148,6 +149,15 @@ export async function cancelEntry(
   );
   const entry = rows[0];
   if (!entry) return { ok: false, error: { code: "not_found" } };
+  // The domain rules: role, ownership (not_found), then expiry and the status table.
+  const allowed = transition(
+    entry,
+    "cancelled",
+    { role: "guest", userId: input.guestId },
+    input.now,
+    input.serviceDay,
+  );
+  if (!allowed.ok) return allowed;
   return compareAndSetStatus(db, {
     id: entry.id,
     from: entry.status,
