@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const auth = vi.fn();
 const guestStatus = vi.fn();
 const joinAction = vi.fn();
+const cancelAction = vi.fn();
 const signOutAction = vi.fn();
 const GuestQueueView = vi.fn<(props: object) => null>(() => null);
 const StatusPoller = vi.fn<(props: object) => null>(() => null);
@@ -13,7 +14,7 @@ const pool = { name: "test pool" };
 vi.mock("@/auth", () => ({ auth }));
 vi.mock("@/lib/db/pool", () => ({ getPool: () => pool }));
 vi.mock("@/lib/queue-service/guest", () => ({ guestStatus }));
-vi.mock("./actions", () => ({ joinAction }));
+vi.mock("./actions", () => ({ joinAction, cancelAction }));
 vi.mock("@/app/(auth)/actions", () => ({ signOutAction }));
 vi.mock("./guest-queue-view", () => ({ GuestQueueView }));
 vi.mock("./status-poller", () => ({ StatusPoller }));
@@ -66,6 +67,7 @@ describe("guest queue page", () => {
       expect(GuestQueueView.mock.calls[0][0]).toEqual({
         status,
         join: joinAction,
+        cancel: cancelAction,
         signOut: signOutAction,
       });
     });

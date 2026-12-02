@@ -1,12 +1,14 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { QueueEntry } from "@/lib/queue/queue";
 import type { GuestStatus } from "@/lib/queue-service/guest";
 import { copy } from "./copy";
 import { GuestQueueView } from "./guest-queue-view";
 
 const join = vi.fn();
+const cancel = vi.fn();
 const signOut = vi.fn();
 
 function entry(overrides: Partial<QueueEntry>): QueueEntry {
@@ -26,8 +28,12 @@ function entry(overrides: Partial<QueueEntry>): QueueEntry {
 }
 
 function renderView(status: GuestStatus) {
-  return render(<GuestQueueView status={status} join={join} signOut={signOut} />);
+  return render(<GuestQueueView status={status} join={join} cancel={cancel} signOut={signOut} />);
 }
+
+beforeEach(() => {
+  vi.resetAllMocks();
+});
 
 afterEach(cleanup);
 
@@ -87,6 +93,7 @@ describe("GuestQueueView", () => {
         <GuestQueueView
           status={{ entry: { ...waiting, status: "called" }, partiesAhead: null }}
           join={join}
+          cancel={cancel}
           signOut={signOut}
         />,
       );
@@ -124,6 +131,41 @@ describe("GuestQueueView", () => {
       }
     });
   });
+  describe("**Cancel:** A guest can cancel their own active entry while it is `waiting` or `called`; it becomes `cancelled`, and if it was `waiting` every waiting entry behind it has one fewer party ahead.", () => {
+    it.each([
+      ["waiting", 2],
+      ["called", null],
+    ] as const)(
+      "offers a %s guest a Leave form naming their entry and the status they see",
+      (status, partiesAhead) => {
+        renderView({ entry: entry({ status }), partiesAhead });
+
+        const button = screen.getByRole("button", { name: copy.leaveButton });
+        expect(button.closest("form")).toHaveFormValues({
+          entryId: "22222222-2222-4222-8222-222222222222",
+          expectedStatus: status,
+        });
+      },
+    );
+
+    it("sends the Leave form to the cancel action", async () => {
+      renderView({ entry: entry({ status: "waiting" }), partiesAhead: 0 });
+
+      await userEvent.click(screen.getByRole("button", { name: copy.leaveButton }));
+
+      await waitFor(() => expect(cancel).toHaveBeenCalledOnce());
+      const formData = cancel.mock.calls[0][1] as FormData;
+      expect(formData.get("entryId")).toBe("22222222-2222-4222-8222-222222222222");
+      expect(formData.get("expectedStatus")).toBe("waiting");
+    });
+
+    it("offers no Leave form without an active entry", () => {
+      renderView({ entry: entry({ status: "seated" }), partiesAhead: null });
+
+      expect(screen.queryByRole("button", { name: copy.leaveButton })).not.toBeInTheDocument();
+    });
+  });
+
   it.todo(
     "**Labels:** Every form control on the guest pages has a label and can be used with the keyboard.",
   );

@@ -3,15 +3,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const auth = vi.fn();
 const refresh = vi.fn();
 const joinQueue = vi.fn();
+const cancelEntry = vi.fn();
 const pool = { name: "test pool" };
 vi.mock("@/auth", () => ({ auth }));
 vi.mock("next/cache", () => ({ refresh }));
-vi.mock("@/lib/queue-service/guest", () => ({ joinQueue }));
+vi.mock("@/lib/queue-service/guest", () => ({ joinQueue, cancelEntry }));
 vi.mock("@/lib/db/pool", () => ({ getPool: () => pool }));
 
-const { joinAction } = await import("./actions");
+const { cancelAction, joinAction } = await import("./actions");
 
 const GUEST_ID = "11111111-1111-4111-8111-111111111111";
+const ENTRY_ID = "22222222-2222-4222-8222-222222222222";
 // 16:00 UTC on the 20th is already the 21st in Tokyo, so the server's own zone cannot pass.
 const NOW = new Date("2026-11-20T16:00:00Z");
 
@@ -95,6 +97,28 @@ describe("guest queue actions", () => {
       const state = await joinAction(undefined, form({ partySize: "2" }));
 
       expect(state).toEqual({ status: 409, body: { code: "already_in_queue", entry } });
+      expect(refresh).toHaveBeenCalledOnce();
+    });
+  });
+
+  describe("**Cancel:** A guest can cancel their own active entry while it is `waiting` or `called`; it becomes `cancelled`, and if it was `waiting` every waiting entry behind it has one fewer party ahead.", () => {
+    it("cancels the entry named in the form as the session's guest on today's service day and refreshes the page", async () => {
+      auth.mockResolvedValue({ user: { id: GUEST_ID, role: "guest" } });
+      cancelEntry.mockResolvedValue({ ok: true, value: { id: ENTRY_ID, status: "cancelled" } });
+
+      const state = await cancelAction(
+        undefined,
+        form({ entryId: ENTRY_ID, expectedStatus: "waiting" }),
+      );
+
+      expect(state).toBeUndefined();
+      expect(cancelEntry).toHaveBeenCalledWith(pool, {
+        guestId: GUEST_ID,
+        entryId: ENTRY_ID,
+        expectedStatus: "waiting",
+        now: NOW,
+        serviceDay: "2026-11-21",
+      });
       expect(refresh).toHaveBeenCalledOnce();
     });
   });

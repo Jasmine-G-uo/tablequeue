@@ -10,7 +10,7 @@ import {
   waitForLockWaiters,
 } from "../../../test/db";
 import { loadQueue } from "./entries";
-import { guestStatus, joinQueue } from "./guest";
+import { cancelEntry, guestStatus, joinQueue } from "./guest";
 import { RESTAURANT_ID } from "./restaurant";
 
 const pool = createTestPool();
@@ -365,9 +365,73 @@ describe("guest queue service (PostgreSQL)", () => {
     });
   });
 
-  it.todo(
-    "**Cancel:** A guest can cancel their own active entry while it is `waiting` or `called`; it becomes `cancelled`, and if it was `waiting` every waiting entry behind it has one fewer party ahead.",
-  );
+  describe("**Cancel:** A guest can cancel their own active entry while it is `waiting` or `called`; it becomes `cancelled`, and if it was `waiting` every waiting entry behind it has one fewer party ahead.", () => {
+    const ahead = async (guestId: string) =>
+      (await guestStatus(pool, { guestId, serviceDay: DAY })).partiesAhead;
+
+    it("cancels the guest's own waiting entry, and every waiting guest behind has one fewer party ahead", async () => {
+      const [guestId, first, behind, last] = await Promise.all(
+        Array.from({ length: 4 }, () => insertGuest(pool)),
+      );
+      await insertEntry(pool, { guestId: first, serviceDay: DAY, number: 1, status: "waiting" });
+      const own = await insertEntry(pool, {
+        guestId,
+        serviceDay: DAY,
+        number: 2,
+        status: "waiting",
+      });
+      await insertEntry(pool, { guestId: behind, serviceDay: DAY, number: 3, status: "waiting" });
+      await insertEntry(pool, { guestId: last, serviceDay: DAY, number: 4, status: "waiting" });
+      expect([await ahead(behind), await ahead(last)]).toEqual([2, 3]);
+
+      const result = await cancelEntry(pool, {
+        guestId,
+        entryId: own.id,
+        now: T2,
+        serviceDay: DAY,
+      });
+
+      expect(result).toEqual({
+        ok: true,
+        value: { ...own, status: "cancelled", statusChangedAt: T2 },
+      });
+      expect(await loadQueue(pool, RESTAURANT_ID, DAY)).toContainEqual({
+        ...own,
+        status: "cancelled",
+        statusChangedAt: T2,
+      });
+      expect([await ahead(first), await ahead(behind), await ahead(last)]).toEqual([0, 1, 2]);
+    });
+
+    it("cancels the guest's own called entry without changing anyone's parties-ahead count", async () => {
+      const [guestId, first, behind] = await Promise.all(
+        Array.from({ length: 3 }, () => insertGuest(pool)),
+      );
+      await insertEntry(pool, { guestId: first, serviceDay: DAY, number: 1, status: "waiting" });
+      const own = await insertEntry(pool, {
+        guestId,
+        serviceDay: DAY,
+        number: 2,
+        status: "called",
+      });
+      await insertEntry(pool, { guestId: behind, serviceDay: DAY, number: 3, status: "waiting" });
+      expect(await ahead(behind)).toBe(1);
+
+      const result = await cancelEntry(pool, {
+        guestId,
+        entryId: own.id,
+        now: T2,
+        serviceDay: DAY,
+      });
+
+      expect(result).toEqual({
+        ok: true,
+        value: { ...own, status: "cancelled", statusChangedAt: T2 },
+      });
+      expect([await ahead(first), await ahead(behind)]).toEqual([0, 1]);
+    });
+  });
+
   it.todo(
     "**Cancel a final entry:** Cancelling an entry that is already final fails with `invalid_transition`.",
   );
