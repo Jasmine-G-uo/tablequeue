@@ -109,16 +109,19 @@ export async function joinQueue(
 }
 
 /**
- * The guest's own active entry today and the parties ahead of it (PRD US-03). Parties ahead come
- * from the whole day's list, the same one staff see, so the two views cannot disagree (AD-1);
- * only the guest's own entry leaves this function.
+ * The guest's own entry today and the parties ahead of it (PRD US-03): the active entry, else the
+ * highest-numbered one, so the page can show a final entry's outcome. Parties ahead come from the
+ * whole day's list, the same one staff see, so the two views cannot disagree (AD-1); only the
+ * guest's own entry leaves this function.
  */
 export async function guestStatus(
   db: Queryable,
   input: { guestId: string; serviceDay: string },
 ): Promise<GuestStatus> {
   const day = await loadQueue(db, RESTAURANT_ID, input.serviceDay);
-  const entry = activeQueue(day, input.serviceDay).find((e) => e.guestId === input.guestId);
+  const entry =
+    activeQueue(day, input.serviceDay).find((e) => e.guestId === input.guestId) ??
+    day.findLast((e) => e.guestId === input.guestId); // loadQueue orders by number
   if (!entry) return { entry: null, partiesAhead: null };
   return { entry, partiesAhead: partiesAhead(day, entry.id, input.serviceDay) };
 }

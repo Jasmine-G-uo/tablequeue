@@ -17,6 +17,8 @@ export const ui = {
     "block min-h-[52px] w-full rounded-[10px] border-2 border-ink bg-field px-3 text-lg text-ink aria-invalid:border-error lg:min-h-14 lg:text-xl",
   hint: "mt-1.5 text-[15px] text-ink-muted",
   error: "mt-1.5 text-[15px] font-semibold text-error",
+  /** A one-line message with a left bar: an outcome or a refused action. */
+  notice: "border-l-4 border-current py-1 pl-3 text-[17px] font-medium lg:text-[19px]",
   buttonPrimary:
     "flex min-h-[52px] w-full items-center justify-center rounded-[10px] bg-accent px-4 text-base font-semibold text-on-accent disabled:opacity-60 lg:min-h-14 lg:text-lg",
   buttonQuiet:

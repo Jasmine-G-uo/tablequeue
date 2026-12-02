@@ -21,6 +21,13 @@ export const copy = {
   calledAnnouncement: (number: number) =>
     `Your table is ready. Come to the host stand and say number ${number}.`,
 
+  /** Shown above the join form once the guest's entry of today is final. */
+  outcome: {
+    seated: "You've been seated. Enjoy your meal.",
+    cancelled: "You left the waitlist.",
+    skipped: "Your number was called and passed.",
+  },
+
   ringAhead: "ahead",
   ringNext: "Next",
 } as const;

@@ -45,8 +45,10 @@ export function GuestQueueView({
         <JoinForm join={join} />
       ) : entry.status === "called" ? (
         <CalledEntry entry={entry} />
-      ) : (
+      ) : entry.status === "waiting" ? (
         <WaitingEntry entry={entry} ahead={status.partiesAhead ?? 0} />
+      ) : (
+        <JoinForm join={join} outcome={copy.outcome[entry.status]} />
       )}
     </PhoneShell>
   );
@@ -58,10 +60,12 @@ function surfaceFor(status: string | null): Surface {
   return "page";
 }
 
-function JoinForm({ join }: { join: JoinAction }) {
+/** The join screen; after a final entry, its outcome as a line with a left bar above the form. */
+function JoinForm({ join, outcome }: { join: JoinAction; outcome?: string }) {
   const [, formAction, pending] = useActionState(join, undefined);
   return (
     <div className="flex w-full max-w-[420px] flex-col gap-5">
+      {outcome ? <p className={ui.notice}>{outcome}</p> : null}
       <h1 className={ui.sentence}>{copy.joinHeading}</h1>
       <form action={formAction} className={ui.form} noValidate>
         <div>
