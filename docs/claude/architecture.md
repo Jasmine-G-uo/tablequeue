@@ -64,9 +64,11 @@ from `CLAUDE.md` instead of fighting the regeneration.
 
 `vercel.json` runs `npm run vercel-build`: `db:migrate` through Neon's direct
 `DATABASE_URL_UNPOOLED`, under an advisory lock, then `next build`. The app pool uses the pooled
-`DATABASE_URL` (PgBouncer) with `attachDatabasePool`. Each preview deployment gets a
-`preview/<git-branch>` Neon branch. A preview build refuses to migrate when
-`PRODUCTION_DATABASE_HOST` is unset or names the target host. Auth.js trusts the host through
+`DATABASE_URL` (PgBouncer) with a small pool (`max: 5`), a 5 s idle timeout and an error
+listener; no `@vercel/functions`, which would bring `execa` / `cross-spawn` into every function.
+Each preview deployment gets a `preview/<git-branch>` Neon branch. Every Vercel build except
+production refuses to migrate unless `PRODUCTION_DATABASE_HOST` is a bare host name that differs
+from the target host. Auth.js trusts the host through
 `VERCEL=1`, and `AUTH_URL` stays unset. Details: `docs/plans/16-deploy.md`.
 **Why:** the schema must never lag the code that is served, and unmerged code must never touch
 live data. Static Preview URLs point at production until Neon injects the branch's URL, so the

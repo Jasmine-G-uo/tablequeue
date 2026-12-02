@@ -62,9 +62,11 @@ default (production) branch. Unmerged code therefore never reads or writes live 
 read a **copy** of production data as of the branch's creation, including guest emails and
 password hashes. We accept this at our scope (one restaurant, few real users).
 
-- The migrate step refuses to run a preview build when `PRODUCTION_DATABASE_HOST` is unset or
-  names the target host, so a preview that has not yet received its own branch's URL fails
-  instead of migrating production. Redeploy it once Neon has injected the branch.
+- The migrate step refuses to run any Vercel build except production (preview, development, or
+  an unknown environment) unless `PRODUCTION_DATABASE_HOST` is a bare host name that differs
+  from the target host. A preview that has not yet received its own branch's URL therefore fails
+  instead of migrating production; redeploy it once Neon has injected the branch. The variable
+  holds a host only, never a connection string or password, and errors never echo it.
 - The owner deletes a PR's `preview/<git-branch>` branch in Neon after the PR merges. This keeps
   the copy short-lived and stays within the Neon Free branch limit.
 
