@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
+import { ui } from "@/components/ui";
 import type { FormState } from "./actions";
 
 export function CredentialsForm({
@@ -15,36 +16,26 @@ export function CredentialsForm({
   const [state, formAction, pending] = useActionState(action, undefined);
 
   return (
-    <form action={formAction} className="flex flex-col gap-4" noValidate>
-      <label className="flex flex-col gap-1">
-        <span>Email</span>
-        <input
-          name="email"
-          type="email"
-          autoComplete="email"
-          required
-          className="rounded border px-3 py-2"
-        />
+    <form action={formAction} className={ui.form} noValidate>
+      <label className="block">
+        <span className={ui.label}>Email</span>
+        <input name="email" type="email" autoComplete="email" required className={ui.field} />
       </label>
-      <label className="flex flex-col gap-1">
-        <span>Password</span>
+      <label className="block">
+        <span className={ui.label}>Password</span>
         <input
           name="password"
           type="password"
           autoComplete={passwordAutoComplete}
           required
           minLength={8}
-          className="rounded border px-3 py-2"
+          className={ui.field}
         />
       </label>
-      <p role="alert" aria-live="polite" className="min-h-6 text-red-700">
+      <p role="alert" aria-live="polite" className="min-h-6 text-[15px] font-semibold text-error">
         {state?.error}
       </p>
-      <button
-        type="submit"
-        disabled={pending}
-        className="rounded bg-black px-4 py-2 text-white disabled:opacity-50"
-      >
+      <button type="submit" disabled={pending} className={ui.buttonPrimary}>
         {pending ? "Please wait…" : submitLabel}
       </button>
     </form>

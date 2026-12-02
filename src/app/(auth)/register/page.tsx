@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { PhoneShell } from "@/components/phone-shell";
+import { ui } from "@/components/ui";
 import { registerAction } from "../actions";
 import { CredentialsForm } from "../credentials-form";
 
@@ -6,19 +8,21 @@ export const metadata = { title: "Create an account · TableQueue" };
 
 export default function RegisterPage() {
   return (
-    <main className="mx-auto flex max-w-sm flex-col gap-6 p-6">
-      <h1 className="text-2xl font-semibold">Create an account</h1>
-      <CredentialsForm
-        action={registerAction}
-        submitLabel="Create account"
-        passwordAutoComplete="new-password"
-      />
-      <p>
-        Already registered?{" "}
-        <Link href="/sign-in" className="underline">
-          Sign in
-        </Link>
-      </p>
-    </main>
+    <PhoneShell>
+      <div className="flex w-full max-w-[420px] flex-col gap-5">
+        <h1 className={ui.sentence}>Create an account</h1>
+        <CredentialsForm
+          action={registerAction}
+          submitLabel="Create account"
+          passwordAutoComplete="new-password"
+        />
+        <p className={ui.note}>
+          Already registered?{" "}
+          <Link href="/sign-in" className={ui.link}>
+            Sign in
+          </Link>
+        </p>
+      </div>
+    </PhoneShell>
   );
 }
