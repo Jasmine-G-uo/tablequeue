@@ -704,23 +704,28 @@ npm test && npm run test:integration`, plus `npm run test:coverage` for green an
 
 Other commits (not TDD steps):
 
-| Commit    | What                                                                                     |
-| --------- | ---------------------------------------------------------------------------------------- |
-| `8bc51be` | `chore(deps)`: `@testing-library/user-event` 14.6.8, exact                               |
-| `2b919bf` | `test`: pin the double-join `conflict` branch (criterion 5, after code review)           |
-| `2da8a3b` | `test`: pin the empty typed value for a missing party-size field (criterion 3)           |
-| `3b7581e` | `refactor`: blank lines between `describe` blocks in the guest tests                     |
-| `fa37798` | `test`: coverage gate for `time-zone.ts` (TDD order step 9, done early)                  |
-| `de6a096` | `chore(skill)`: `/tdd-issue` v2 from #20                                                 |
-| `d2b4608` | `feat(guest-ui)`: final design tokens, font, and shared shell (before criterion 8)       |
-| `3c7faae` | also the coverage line for `src/lib/guest-ui/ring-progress.ts` (v2: in its first green)  |
-| `2783450` | `docs(plan)`: the owner's greeting rule and the approved waiting copy (neutral examples) |
-| `d1725f5` | `test`: [red] the error replaces the hint, and focus moves to the heading after joining  |
-| `27467a5` | `fix`: [green] for `d1725f5` (B's ruling 2 and nit N2)                                   |
-| `ffb6057` | `fix`: headings in the 540 px text column; desktop status gap closed (ruling 1, N1)      |
-| `ccbf1a5` | `fix`: the called-moment cover colour from a token (ruling 3)                            |
-| `7a4ae5d` | `test`: [red] the guest greeting, the owner's rule                                       |
-| `8d3c038` | `feat`: [green] the guest greeting, with its coverage line                               |
+| Commit    | What                                                                                          |
+| --------- | --------------------------------------------------------------------------------------------- |
+| `8bc51be` | `chore(deps)`: `@testing-library/user-event` 14.6.8, exact                                    |
+| `2b919bf` | `test`: pin the double-join `conflict` branch (criterion 5, after code review)                |
+| `2da8a3b` | `test`: pin the empty typed value for a missing party-size field (criterion 3)                |
+| `3b7581e` | `refactor`: blank lines between `describe` blocks in the guest tests                          |
+| `fa37798` | `test`: coverage gate for `time-zone.ts` (TDD order step 9, done early)                       |
+| `de6a096` | `chore(skill)`: `/tdd-issue` v2 from #20                                                      |
+| `d2b4608` | `feat(guest-ui)`: final design tokens, font, and shared shell (before criterion 8)            |
+| `3c7faae` | also the coverage line for `src/lib/guest-ui/ring-progress.ts` (v2: in its first green)       |
+| `2783450` | `docs(plan)`: the owner's greeting rule and the approved waiting copy (neutral examples)      |
+| `d1725f5` | `test`: [red] the error replaces the hint, and focus moves to the heading after joining       |
+| `27467a5` | `fix`: [green] for `d1725f5` (B's ruling 2 and nit N2)                                        |
+| `ffb6057` | `fix`: headings in the 540 px text column; desktop status gap closed (ruling 1, N1)           |
+| `ccbf1a5` | `fix`: the called-moment cover colour from a token (ruling 3)                                 |
+| `7a4ae5d` | `test`: [red] the guest greeting, the owner's rule                                            |
+| `8d3c038` | `feat`: [green] the guest greeting, with its coverage line                                    |
+| `d364267` | `test`: [red] device-neutral home copy (the owner's local test)                               |
+| `90f843c` | `fix`: [green] home reads "Join the waitlist" / "Hold your place in line and follow it live." |
+| `5d18ce8` | `test`: [red] keep the typed email after a failed register or sign-in                         |
+| `0b17148` | `fix`: [green] the action returns the typed email (never the password) as the field's default |
+| `f85ee6f` | `refactor`: braces on a multi-line `if` in `registerAction`                                   |
 
 ### What happened while testing (criteria 8–16)
 
