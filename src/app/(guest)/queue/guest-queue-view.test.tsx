@@ -230,7 +230,76 @@ describe("GuestQueueView", () => {
     });
   });
 
-  it.todo(
-    "**Labels:** Every form control on the guest pages has a label and can be used with the keyboard.",
-  );
+  describe("**Labels:** Every form control on the guest pages has a label and can be used with the keyboard.", () => {
+    /** Presses Tab until `element` has focus, as a keyboard user would; fails if it never does. */
+    async function tabTo(user: ReturnType<typeof userEvent.setup>, element: HTMLElement) {
+      for (let i = 0; i < 10 && document.activeElement !== element; i += 1) await user.tab();
+      expect(element).toHaveFocus();
+    }
+
+    it("labels the party-size field and links its hint", () => {
+      renderView({ entry: null, partiesAhead: null });
+
+      const input = screen.getByLabelText(copy.partySizeLabel);
+      expect(input).toHaveAccessibleDescription(copy.partySizeHint);
+      expect(input).not.toHaveAttribute("aria-invalid");
+    });
+
+    it("links the error to the field, marks it invalid, and keeps what the guest typed", async () => {
+      const user = userEvent.setup();
+      join.mockResolvedValue({
+        status: 400,
+        body: { code: "invalid_party_size", fields: { partySize: "invalid_party_size" } },
+        values: { partySize: "abc" },
+      });
+      renderView({ entry: null, partiesAhead: null });
+
+      await user.type(screen.getByLabelText(copy.partySizeLabel), "abc");
+      await user.click(screen.getByRole("button", { name: copy.joinButton }));
+
+      await screen.findByText("Enter a party size from 1 to 20.");
+      const input = screen.getByLabelText(copy.partySizeLabel);
+      expect(input).toHaveAttribute("aria-invalid", "true");
+      expect(input).toHaveAccessibleDescription(
+        `${copy.partySizeHint} Enter a party size from 1 to 20.`,
+      );
+      expect(input).toHaveValue("abc");
+    });
+
+    it("lets a keyboard user reach the field, type, and join with Enter", async () => {
+      const user = userEvent.setup();
+      renderView({ entry: null, partiesAhead: null });
+
+      await tabTo(user, screen.getByLabelText(copy.partySizeLabel));
+      await user.keyboard("3{Enter}");
+
+      await waitFor(() => expect(join).toHaveBeenCalledOnce());
+      expect((join.mock.calls[0][1] as FormData).get("partySize")).toBe("3");
+    });
+
+    it.each([
+      ["Enter", "{Enter}"],
+      ["Space", " "],
+    ])("lets a keyboard user reach Leave the waitlist and press it with %s", async (_key, keys) => {
+      const user = userEvent.setup();
+      renderView({ entry: entry({ status: "waiting" }), partiesAhead: 1 });
+
+      await tabTo(user, screen.getByRole("button", { name: copy.leaveButton }));
+      await user.keyboard(keys);
+
+      await waitFor(() => expect(cancel).toHaveBeenCalledOnce());
+    });
+
+    it.each([
+      ["join", { entry: null, partiesAhead: null }],
+      ["waiting", { entry: entry({ status: "waiting" }), partiesAhead: 1 }],
+      ["called", { entry: entry({ status: "called" }), partiesAhead: null }],
+    ] as const)("keeps the natural tab order on the %s screen", (_screen, status) => {
+      const { container } = renderView(status);
+
+      for (const element of container.querySelectorAll("[tabindex]")) {
+        expect(Number(element.getAttribute("tabindex"))).toBeLessThanOrEqual(0);
+      }
+    });
+  });
 });
