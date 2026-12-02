@@ -19,7 +19,15 @@ export function CredentialsForm({
     <form action={formAction} className={ui.form} noValidate>
       <label className="block">
         <span className={ui.label}>Email</span>
-        <input name="email" type="email" autoComplete="email" required className={ui.field} />
+        <input
+          name="email"
+          type="email"
+          autoComplete="email"
+          required
+          // React resets the form after the action; give back what the visitor typed.
+          defaultValue={state?.values?.email}
+          className={ui.field}
+        />
       </label>
       <label className="block">
         <span className={ui.label}>Password</span>
