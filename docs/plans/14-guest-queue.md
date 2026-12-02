@@ -351,8 +351,9 @@ full-height wrapper selects the values. The wrapper is rendered by `PhoneShell`,
 renders (not a layout), with the surface passed as a prop. On `/queue`, `GuestQueueView` derives
 it from the server-rendered status (`waiting` for a waiting entry, `called` for a called one,
 `page` otherwise) and renders the shell around itself, so a poll (`router.refresh()`) changes the
-surface through ordinary props; the client only adds the motion class when it sees a live
-`waiting → called` change; `@theme` exposes them to Tailwind under the same semantic names.
+surface through ordinary props. The client only adds the motion class when it sees a live
+`waiting → called` change. `@theme inline` exposes the tokens to Tailwind under the same semantic
+names.
 `panel` from the earlier plan is renamed **`waiting`**.
 
 | Token                  | `page` (join, sign-in, register, home, forbidden, outcome) | `waiting`      | `called`                                 |
@@ -559,22 +560,23 @@ npm test && npm run test:integration`.
 
 ### Risks
 
-| Risk                                                                             | Mitigation                                                                                                                           |
-| -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| Race tests pass without real overlap                                             | Forced-overlap cases (5b, 14b) that wait until the test's own backends are blocked on a lock, with a timeout; `--repeats=9`          |
-| The 4-connection test pool deadlocks a forced-overlap test                       | Blocker connection from a second one-connection pool; `finally` rolls back and releases                                              |
-| Cancel race returns `invalid_transition` when staff wins before the guest's read | `expectedStatus` token; case 14c                                                                                                     |
-| A client token mistaken for trust                                                | It can only turn a would-be success into `conflict`; ownership and rules come from the session and the domain; bogus values = absent |
-| A `"use server"` file exporting a sync helper breaks the build, unseen by Vitest | Helpers live in plain modules (`party-size.ts`); `npm run build` before the PR                                                       |
-| The join action forwards the raw form string                                     | Criterion 3's action test: `"4"` reaches `joinQueue` as `4`                                                                          |
-| Announcer remounts and stays silent                                              | One region at a fixed position in the view; criterion 9's view test checks the same node                                             |
-| React 19 clears the party size after an error                                    | `values.partySize` returned and used as `defaultValue` (criteria 3, 16)                                                              |
-| Missing `RESTAURANT_TIME_ZONE` silently uses the server's zone                   | The reader throws (criterion 1); CI and `.env.example` already set it                                                                |
-| `router.refresh()` every 5 s loads the whole day per poll                        | One indexed query of one restaurant-day (tens of rows); acceptable at this scope                                                     |
-| Supply chain: a fast-moving user-event line                                      | Exact pin to 14.6.8, before the November burst of releases; installed with npm 11.19.1, lockfile in the same commit                  |
-| Shared local database with #15's worktree                                        | Lock-wait helper filters by database and pid; run integration tests from one worktree at a time                                      |
-| Stacked base moves (#18, #19 change in review)                                   | Merge the updated base before the descriptions commit; re-run the full suite                                                         |
-| Scope creep (ETA, notifications, staff actions)                                  | Not in #14; the staff side is #15                                                                                                    |
+| Risk                                                                                                                        | Mitigation                                                                                                                           |
+| --------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| Race tests pass without real overlap                                                                                        | Forced-overlap cases (5b, 14b) that wait until the test's own backends are blocked on a lock, with a timeout; `--repeats=9`          |
+| The 4-connection test pool deadlocks a forced-overlap test                                                                  | Blocker connection from a second one-connection pool; `finally` rolls back and releases                                              |
+| Cancel race returns `invalid_transition` when staff wins before the guest's read                                            | `expectedStatus` token; case 14c                                                                                                     |
+| A client token mistaken for trust                                                                                           | It can only turn a would-be success into `conflict`; ownership and rules come from the session and the domain; bogus values = absent |
+| A `"use server"` file exporting a sync helper breaks the build, unseen by Vitest                                            | Helpers live in plain modules (`party-size.ts`); `npm run build` before the PR                                                       |
+| The join action forwards the raw form string                                                                                | Criterion 3's action test: `"4"` reaches `joinQueue` as `4`                                                                          |
+| Announcer remounts and stays silent                                                                                         | One region at a fixed position in the view; criterion 9's view test checks the same node                                             |
+| React 19 clears the party size after an error                                                                               | `values.partySize` returned and used as `defaultValue` (criteria 3, 16)                                                              |
+| Missing `RESTAURANT_TIME_ZONE` silently uses the server's zone                                                              | The reader throws (criterion 1); CI and `.env.example` already set it                                                                |
+| `router.refresh()` every 5 s loads the whole day per poll                                                                   | One indexed query of one restaurant-day (tens of rows); acceptable at this scope                                                     |
+| Supply chain: a fast-moving user-event line                                                                                 | Exact pin to 14.6.8, before the November burst of releases; installed with npm 11.19.1, lockfile in the same commit                  |
+| Shared local database with #15's worktree                                                                                   | Lock-wait helper filters by database and pid; run integration tests from one worktree at a time                                      |
+| Stacked base moves (#18, #19 change in review)                                                                              | Merge the updated base before the descriptions commit; re-run the full suite                                                         |
+| A stale Turbopack build cache serves an old `globals.css` (seen once: the tokens were missing from `.next` after a rebuild) | Move `.next` aside before a build used for screenshots or the manual check; the dev server and CI build from clean                   |
+| Scope creep (ETA, notifications, staff actions)                                                                             | Not in #14; the staff side is #15                                                                                                    |
 
 ### Notes for the TDD table (criteria 1–7, from code review)
 
