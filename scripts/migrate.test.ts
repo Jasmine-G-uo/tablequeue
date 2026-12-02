@@ -94,6 +94,30 @@ describe("migrationTarget: preview guard (a preview build never migrates product
     ).toThrow(/Preview build stopped/);
   });
 
+  it("treats a trailing dot (fully qualified host name) as the same host", () => {
+    expect(() =>
+      migrationTarget({
+        ...preview,
+        DATABASE_URL_UNPOOLED: PROD_DIRECT,
+        PRODUCTION_DATABASE_HOST: `${PROD_HOST}.`,
+      }),
+    ).toThrow(/Preview build stopped/);
+    expect(() =>
+      migrationTarget({
+        ...preview,
+        DATABASE_URL_UNPOOLED: PROD_DIRECT.replace(".neon.tech/", ".neon.tech./"),
+        PRODUCTION_DATABASE_HOST: PROD_HOST,
+      }),
+    ).toThrow(/Preview build stopped/);
+    expect(() =>
+      migrationTarget({
+        ...preview,
+        DATABASE_URL_UNPOOLED: PREVIEW_DIRECT,
+        PRODUCTION_DATABASE_HOST: "...",
+      }),
+    ).toThrow(/Preview build stopped/);
+  });
+
   it("never names the password in the refusal", () => {
     expect(() =>
       migrationTarget({
