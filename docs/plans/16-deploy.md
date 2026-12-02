@@ -269,7 +269,8 @@ Before this PR merges:
 3. **Screenshot:** save the repository's Settings → Code security → Secret Protection page,
    showing secret scanning and push protection on, as `docs/claude/img/secret-scanning.png`
    and commit it on this branch (or send it to the writer to commit).
-4. **Previews and Vercel Authentication:** apply the owner's decision on review decision 4 (TBD).
+4. **Previews and Vercel Authentication:** turn Vercel Authentication off for previews (review
+   decision 4).
 
 After each PR merges (owner chore, Neon Free plan branch limit): in the Neon console, delete
 that PR's `preview/<git-branch>` branch. Deleting a preview branch is also how a preview
@@ -359,13 +360,13 @@ profile for staff):
 2. **Static Preview `DATABASE_URL`:** static Preview values exist and point at production. They
    can't be read back (Sensitive) or unscoped by hand, so the guard is the check.
 3. **Production data in previews:** accepted, recorded in `security.md` ("Preview databases").
-4. **Vercel Authentication on previews: TBD (owner).** Both options:
-   - **Keep it on** (the default): only the owner can open previews. The partner reviews code
-     and CI, and the owner runs the preview checks and posts the evidence. Preview data stays
-     private.
-   - **Turn it off for previews** (Vercel → Settings → Deployment Protection): anyone with the
-     link, including the partner, can open a preview. The preview can show the copy of
-     production data to whoever has the link, and anyone can register on it.
+4. **Vercel Authentication on previews: off (owner's decision).** Previews are open to anyone
+   with the link (Vercel → Settings → Deployment Protection), so the partner can open them and
+   run the preview checks. Accepted trade-off: preview URLs are public (public repository, and
+   the Vercel bot posts them in PR comments); a preview holds a copy of production data plus
+   test data, but no page shows another guest's data; production is already public. The option
+   not taken was to keep it on, so that only the owner could open previews and post the
+   evidence. Recorded in `security.md` ("Preview databases").
 5. **Scope:** keep the advisory lock in #16. (`attachDatabasePool` was kept here, then dropped in
    code review B2.)
 

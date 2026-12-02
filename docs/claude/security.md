@@ -70,14 +70,18 @@ password hashes. We accept this at our scope (one restaurant, few real users).
 - The owner deletes a PR's `preview/<git-branch>` branch in Neon after the PR merges. This keeps
   the copy short-lived and stays within the Neon Free branch limit.
 
-**Who can open a preview: TBD (owner).** The options are:
+**Who can open a preview: anyone with the link (decided by the owner).** Vercel Authentication
+is turned off for previews (Vercel → Settings → Deployment Protection), so the partner can open
+previews and run the preview checks too. The trade-off we accept:
 
-- **Keep Vercel Authentication on** (the default). Only the owner can open previews. The partner
-  reviews code and CI, and the owner runs the preview checks and posts the evidence. The copied
-  data stays private.
-- **Turn it off for previews** (Vercel → Settings → Deployment Protection). Anyone with the link,
-  including the partner, can open a preview, see what it shows from the copied data, and
-  register on it.
+- Preview URLs are public. The repository is public and the Vercel bot posts each PR's preview
+  URL in a PR comment, so anyone who reads the PR can open the preview.
+- A preview holds a copy of production data (guest emails and password hashes, as of the
+  branch's creation) plus test data. No page shows another user's email or password hash, and
+  guests see only their own data, so the copy is reachable only through a bug. Anyone can
+  register on a preview; that writes only to the preview branch.
+- Production is already public, so turning previews public adds no new kind of exposure, only
+  more copies of the same app for a short time (the `preview/*` branch is deleted after merge).
 
 ## Guardrails are layered
 
