@@ -8,6 +8,16 @@ import pg from "pg";
 
 const migrationsDir = fileURLToPath(new URL("../db/migrations/", import.meta.url));
 
+/**
+ * Picks the database the migrate CLI runs against and describes it for the build log.
+ * @param {Record<string, string | undefined>} env
+ * @returns {{ url: string, description: string }}
+ */
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+export function migrationTarget(env) {
+  throw new Error("migrationTarget: not implemented");
+}
+
 export async function migrate(connectionString, { log = console.log } = {}) {
   if (!connectionString) throw new Error("migrate: no database URL given");
   const client = new pg.Client({ connectionString });

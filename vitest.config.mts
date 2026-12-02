@@ -19,8 +19,8 @@ export default defineConfig({
           // Domain and server code run in node. Component tests opt in to the DOM with
           // a `// @vitest-environment jsdom` comment at the top of the file.
           environment: "node",
-          include: ["src/**/*.test.{ts,tsx}"],
-          exclude: ["src/**/*.integration.test.{ts,tsx}"],
+          include: ["src/**/*.test.{ts,tsx}", "scripts/**/*.test.ts"],
+          exclude: ["src/**/*.integration.test.{ts,tsx}", "scripts/**/*.integration.test.ts"],
           setupFiles: ["./vitest.setup.ts"],
         },
       },
@@ -29,7 +29,7 @@ export default defineConfig({
         test: {
           name: "integration",
           environment: "node",
-          include: ["src/**/*.integration.test.{ts,tsx}"],
+          include: ["src/**/*.integration.test.{ts,tsx}", "scripts/**/*.integration.test.ts"],
           // Migrates TEST_DATABASE_URL (from .env.local locally, from the workflow env in CI).
           globalSetup: ["./test/integration-global-setup.ts"],
           // Test files share one database, so run them one at a time.
