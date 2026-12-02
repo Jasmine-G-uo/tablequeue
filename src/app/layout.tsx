@@ -4,7 +4,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: "TableQueue",
-  description: "Join the restaurant's waitlist from your phone and see how many parties are ahead.",
+  description: "Join the restaurant's waitlist, hold your place in line, and follow it live.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
