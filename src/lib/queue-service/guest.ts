@@ -1,8 +1,14 @@
 import "server-only";
 import { DatabaseError } from "pg";
 import { withTransaction, type Database, type Queryable } from "@/lib/db/pool";
-import { canJoin, validatePartySize, type QueueEntry } from "@/lib/queue/queue";
-import { QUEUE_ENTRY_COLUMNS } from "./entries";
+import {
+  activeQueue,
+  canJoin,
+  partiesAhead,
+  validatePartySize,
+  type QueueEntry,
+} from "@/lib/queue/queue";
+import { loadQueue, QUEUE_ENTRY_COLUMNS } from "./entries";
 import type { ServiceResult } from "./errors";
 import { RESTAURANT_ID } from "./restaurant";
 
@@ -12,6 +18,13 @@ export interface JoinInput {
   partySize: unknown;
   now: Date;
   serviceDay: string;
+}
+
+/** What the guest's status page shows: their own entry only, never anyone else's. */
+export interface GuestStatus {
+  entry: QueueEntry | null;
+  /** Waiting entries ahead (PRD §4.3); null unless the entry is waiting. */
+  partiesAhead: number | null;
 }
 
 /** The partial unique index that allows one waiting/called entry per guest and day (plan §2.3). */
@@ -93,4 +106,19 @@ export async function joinQueue(
     // The winning entry already left the active states (e.g. cancelled) before we looked.
     return { ok: false, error: { code: "conflict" } };
   }
+}
+
+/**
+ * The guest's own active entry today and the parties ahead of it (PRD US-03). Parties ahead come
+ * from the whole day's list, the same one staff see, so the two views cannot disagree (AD-1);
+ * only the guest's own entry leaves this function.
+ */
+export async function guestStatus(
+  db: Queryable,
+  input: { guestId: string; serviceDay: string },
+): Promise<GuestStatus> {
+  const day = await loadQueue(db, RESTAURANT_ID, input.serviceDay);
+  const entry = activeQueue(day, input.serviceDay).find((e) => e.guestId === input.guestId);
+  if (!entry) return { entry: null, partiesAhead: null };
+  return { entry, partiesAhead: partiesAhead(day, entry.id, input.serviceDay) };
 }

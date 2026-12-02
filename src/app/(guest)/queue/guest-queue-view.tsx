@@ -1,0 +1,118 @@
+"use client";
+
+import { useActionState, type ReactNode } from "react";
+import { PhoneShell } from "@/components/phone-shell";
+import { ui } from "@/components/ui";
+import type { QueueEntry } from "@/lib/queue/queue";
+import type { GuestStatus } from "@/lib/queue-service/guest";
+import type { JoinState } from "./actions";
+import { copy } from "./copy";
+import { QueueRing } from "./queue-ring";
+
+type JoinAction = (state: JoinState, formData: FormData) => Promise<JoinState>;
+
+/** The guest's /queue screen: the join form, or their own entry (PRD US-03). */
+export function GuestQueueView({
+  status,
+  join,
+  signOut,
+}: {
+  status: GuestStatus;
+  join: JoinAction;
+  signOut: () => Promise<void>;
+}) {
+  const { entry } = status;
+  return (
+    <PhoneShell signOut={signOut}>
+      {entry === null ? (
+        <JoinForm join={join} />
+      ) : entry.status === "called" ? (
+        <CalledEntry entry={entry} />
+      ) : (
+        <WaitingEntry entry={entry} ahead={status.partiesAhead ?? 0} />
+      )}
+    </PhoneShell>
+  );
+}
+
+function JoinForm({ join }: { join: JoinAction }) {
+  const [, formAction, pending] = useActionState(join, undefined);
+  return (
+    <div className="flex w-full max-w-[420px] flex-col gap-5">
+      <h1 className={ui.sentence}>{copy.joinHeading}</h1>
+      <form action={formAction} className={ui.form} noValidate>
+        <div>
+          <label htmlFor="party-size" className={ui.label}>
+            {copy.partySizeLabel}
+          </label>
+          <input
+            id="party-size"
+            name="partySize"
+            type="text"
+            inputMode="numeric"
+            autoComplete="off"
+            aria-describedby="party-size-hint"
+            className={ui.field}
+          />
+          <p id="party-size-hint" className={ui.hint}>
+            {copy.partySizeHint}
+          </p>
+        </div>
+        <button type="submit" disabled={pending} className={ui.buttonPrimary}>
+          {copy.joinButton}
+        </button>
+      </form>
+    </div>
+  );
+}
+
+/** Phone: sentence, ring, details in one column. Desktop: text left, ring right (540 / 1fr / 360). */
+function StatusLayout({
+  sentence,
+  ring,
+  children,
+}: {
+  sentence: ReactNode;
+  ring: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <div className="flex flex-col gap-5 lg:grid lg:grid-cols-[540px_1fr_360px] lg:content-start">
+      <div className="lg:col-start-1 lg:row-start-1">{sentence}</div>
+      <div className="flex justify-center lg:col-start-3 lg:row-span-2 lg:row-start-1">{ring}</div>
+      <div className="flex flex-col gap-2 lg:col-start-1 lg:row-start-2">{children}</div>
+    </div>
+  );
+}
+
+function WaitingEntry({ entry, ahead }: { entry: QueueEntry; ahead: number }) {
+  return (
+    <StatusLayout
+      sentence={
+        <h1 className="text-2xl leading-tight font-semibold text-balance lg:text-[52px] lg:leading-[1.1] lg:font-bold lg:tracking-[-0.02em]">
+          {copy.partiesAhead(ahead)}
+        </h1>
+      }
+      ring={<QueueRing status="waiting" ahead={ahead} number={entry.number} />}
+    >
+      <p className={ui.facts}>{copy.waitingFacts(entry.number, entry.partySize)}</p>
+      <p className={ui.note}>{copy.updatesNote}</p>
+    </StatusLayout>
+  );
+}
+
+function CalledEntry({ entry }: { entry: QueueEntry }) {
+  return (
+    <StatusLayout
+      sentence={
+        <h1 className="text-[40px] leading-[1.05] font-bold tracking-[-0.02em] text-balance lg:text-[52px]">
+          {copy.calledSentence}
+        </h1>
+      }
+      ring={<QueueRing status="called" ahead={0} number={entry.number} />}
+    >
+      <p className={ui.facts}>{copy.calledFacts(entry.number)}</p>
+      <p className={ui.note}>{copy.calledParty(entry.partySize)}</p>
+    </StatusLayout>
+  );
+}

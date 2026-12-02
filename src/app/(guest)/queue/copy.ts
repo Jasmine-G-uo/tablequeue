@@ -1,0 +1,23 @@
+/** Every guest-facing string on /queue (#14 final design), so tests and views share one source. */
+export const copy = {
+  joinHeading: "How many people are with you?",
+  partySizeLabel: "Party size",
+  partySizeHint: "Count everyone, from 1 to 20.",
+  joinButton: "Join the waitlist",
+
+  partiesAhead(ahead: number): string {
+    if (ahead === 0) return "You're next.";
+    if (ahead === 1) return "1 party is ahead of you.";
+    return `${ahead} parties are ahead of you.`;
+  },
+  waitingFacts: (number: number, partySize: number) =>
+    `Waiting, number ${number}, party of ${partySize}`,
+  updatesNote: "Updates on its own.",
+
+  calledSentence: "Your table is ready.",
+  calledFacts: (number: number) => `Come to the host stand and say number ${number}.`,
+  calledParty: (partySize: number) => `Party of ${partySize}`,
+
+  ringAhead: "ahead",
+  ringNext: "Next",
+} as const;
