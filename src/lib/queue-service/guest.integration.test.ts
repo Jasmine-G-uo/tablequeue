@@ -324,6 +324,47 @@ describe("guest queue service (PostgreSQL)", () => {
     });
   });
 
+  describe("**Outcome:** After the entry reaches a final state, the page shows the outcome and the join form.", () => {
+    it.each(["seated", "skipped", "cancelled"] as const)(
+      "returns the guest's %s entry of today with no parties-ahead count",
+      async (status) => {
+        const guestId = await insertGuest(pool);
+        const own = await insertEntry(pool, { guestId, serviceDay: DAY, number: 3, status });
+
+        expect(await guestStatus(pool, { guestId, serviceDay: DAY })).toEqual({
+          entry: own,
+          partiesAhead: null,
+        });
+      },
+    );
+
+    it("returns the guest's latest final entry when they have several today", async () => {
+      const guestId = await insertGuest(pool);
+      await insertEntry(pool, { guestId, serviceDay: DAY, number: 2, status: "skipped" });
+      const latest = await insertEntry(pool, {
+        guestId,
+        serviceDay: DAY,
+        number: 5,
+        status: "cancelled",
+      });
+
+      expect(await guestStatus(pool, { guestId, serviceDay: DAY })).toEqual({
+        entry: latest,
+        partiesAhead: null,
+      });
+    });
+
+    it("ignores a final entry from yesterday", async () => {
+      const guestId = await insertGuest(pool);
+      await insertEntry(pool, { guestId, serviceDay: YESTERDAY, number: 4, status: "seated" });
+
+      expect(await guestStatus(pool, { guestId, serviceDay: DAY })).toEqual({
+        entry: null,
+        partiesAhead: null,
+      });
+    });
+  });
+
   it.todo(
     "**Cancel:** A guest can cancel their own active entry while it is `waiting` or `called`; it becomes `cancelled`, and if it was `waiting` every waiting entry behind it has one fewer party ahead.",
   );

@@ -101,9 +101,29 @@ describe("GuestQueueView", () => {
     });
   });
 
-  it.todo(
-    "**Outcome:** After the entry reaches a final state, the page shows the outcome and the join form.",
-  );
+  describe("**Outcome:** After the entry reaches a final state, the page shows the outcome and the join form.", () => {
+    it.each([
+      ["seated", "You've been seated. Enjoy your meal."],
+      ["cancelled", "You left the waitlist."],
+      ["skipped", "Your number was called and passed."],
+    ] as const)("shows a %s entry's outcome above the join form", (status, outcome) => {
+      renderView({ entry: entry({ status }), partiesAhead: null });
+
+      expect(screen.getByText(outcome)).toBeVisible();
+      expect(screen.getByRole("heading", { name: copy.joinHeading })).toBeVisible();
+      expect(screen.getByLabelText(copy.partySizeLabel)).toBeVisible();
+      expect(screen.getByRole("button", { name: copy.joinButton })).toBeVisible();
+      expect(screen.queryByText(/Waiting, number/)).not.toBeInTheDocument();
+    });
+
+    it("shows no outcome line when the guest has no entry today", () => {
+      renderView({ entry: null, partiesAhead: null });
+
+      for (const outcome of Object.values(copy.outcome)) {
+        expect(screen.queryByText(outcome)).not.toBeInTheDocument();
+      }
+    });
+  });
   it.todo(
     "**Labels:** Every form control on the guest pages has a label and can be used with the keyboard.",
   );
