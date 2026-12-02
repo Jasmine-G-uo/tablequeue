@@ -269,20 +269,25 @@ describe("guest queue service (PostgreSQL)", () => {
   describe("**Status page:** With no active entry, the page shows the join form; with one, it shows the queue number, party size, status, and (while `waiting`) parties ahead.", () => {
     it("returns only the guest's own waiting entry and the waiting parties ahead of it", async () => {
       const guestId = await insertGuest(pool);
-      const other = await insertGuest(pool);
+      // One guest per active entry: a guest may hold only one waiting/called entry a day.
+      const [a, b, c] = await Promise.all([
+        insertGuest(pool),
+        insertGuest(pool),
+        insertGuest(pool),
+      ]);
       // Yesterday's leftover entry of the same guest is expired and ignored (PRD §4.1).
       await insertEntry(pool, { guestId, serviceDay: YESTERDAY, number: 1, status: "waiting" });
-      await insertEntry(pool, { guestId: other, serviceDay: DAY, number: 1, status: "waiting" });
-      await insertEntry(pool, { guestId: other, serviceDay: DAY, number: 2, status: "called" });
-      await insertEntry(pool, { guestId: other, serviceDay: DAY, number: 3, status: "seated" });
-      await insertEntry(pool, { guestId: other, serviceDay: DAY, number: 4, status: "cancelled" });
+      await insertEntry(pool, { guestId: a, serviceDay: DAY, number: 1, status: "waiting" });
+      await insertEntry(pool, { guestId: b, serviceDay: DAY, number: 2, status: "called" });
+      await insertEntry(pool, { guestId: a, serviceDay: DAY, number: 3, status: "seated" });
+      await insertEntry(pool, { guestId: b, serviceDay: DAY, number: 4, status: "cancelled" });
       const own = await insertEntry(pool, {
         guestId,
         serviceDay: DAY,
         number: 5,
         status: "waiting",
       });
-      await insertEntry(pool, { guestId: other, serviceDay: DAY, number: 6, status: "waiting" });
+      await insertEntry(pool, { guestId: c, serviceDay: DAY, number: 6, status: "waiting" });
 
       // Only number 1 counts: called and final entries are not ahead (PRD §4.3).
       expect(await guestStatus(pool, { guestId, serviceDay: DAY })).toEqual({
