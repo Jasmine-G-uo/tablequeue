@@ -143,3 +143,9 @@ window is hard to produce reliably in a test; the commit message of `7748bf4` sa
 report: a partial report without the final table that names open security criteria (here the role
 check that arrives with criterion 15; T2 20), a status line that says `no refactor: <reason>`
 (T2 19), and defensive branches without a reliable test only when the plan lists them (T2 15).
+
+**Later:** the session's claim did not hold. In review, the "winner gone" branch was pinned
+deterministically by a test that cancels the winner's entry just before the loser reloads, and
+its mutant failed every run →
+[`2b919bf`](https://github.com/Jasmine-G-uo/tablequeue/commit/2b919bf83de61c09631c155ccd9963a107bdf5fb).
+The v2 rule (T2 15) still stands for branches that truly cannot be reached reliably.
