@@ -775,12 +775,17 @@ Other commits (not TDD steps):
 
 ### Still open
 
-- `docs(plan): record join, cancel, and design tokens (#14)` (plan.md §2.3, §2.5, v5; TDD order
-  step 10), including the token rule (`invalid_transition` only when `expectedStatus` is absent or
-  equal).
-- VoiceOver on the called change (the automated part of the manual check is in the screenshots:
-  widths 360–1280 with no horizontal scroll, keyboard focus, reduced motion), and
-  `security-reviewer` before the PR.
+- Done: plan.md v5 (§2.3 join, cancel, actions, time-zone reader; §2.5 design tokens) in
+  `14d9ac2`. A hand security pass against `docs/claude/security.md` is recorded in the draft
+  PR's body (the `security-reviewer` agent arrives with #13).
+- Before the PR is marked Ready: VoiceOver on the called change (the automated part of the
+  manual check is in the screenshots: widths 360–1280 with no horizontal scroll, keyboard focus,
+  reduced motion); `/review-pr` and `security-reviewer` once #13 merges; retarget to `main` after
+  #19 merges.
+- `npm audit --audit-level=high` fails on a **pre-existing** critical advisory in `cross-spawn`
+  7.0.6 (GHSA-ghv9-86vm-4v8m), a dev-only dependency of ESLint that is the same on `main` and on
+  `feature/9-queue-schema`; #14 adds no dependency besides user-event. PR #22 (#21) bumps it, so
+  the PR's audit job passes once #22 is merged into its base.
 
 ### Follow-ups (not #14)
 
