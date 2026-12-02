@@ -704,16 +704,23 @@ npm test && npm run test:integration`, plus `npm run test:coverage` for green an
 
 Other commits (not TDD steps):
 
-| Commit    | What                                                                                    |
-| --------- | --------------------------------------------------------------------------------------- |
-| `8bc51be` | `chore(deps)`: `@testing-library/user-event` 14.6.8, exact                              |
-| `2b919bf` | `test`: pin the double-join `conflict` branch (criterion 5, after code review)          |
-| `2da8a3b` | `test`: pin the empty typed value for a missing party-size field (criterion 3)          |
-| `3b7581e` | `refactor`: blank lines between `describe` blocks in the guest tests                    |
-| `fa37798` | `test`: coverage gate for `time-zone.ts` (TDD order step 9, done early)                 |
-| `de6a096` | `chore(skill)`: `/tdd-issue` v2 from #20                                                |
-| `d2b4608` | `feat(guest-ui)`: final design tokens, font, and shared shell (before criterion 8)      |
-| `3c7faae` | also the coverage line for `src/lib/guest-ui/ring-progress.ts` (v2: in its first green) |
+| Commit    | What                                                                                     |
+| --------- | ---------------------------------------------------------------------------------------- |
+| `8bc51be` | `chore(deps)`: `@testing-library/user-event` 14.6.8, exact                               |
+| `2b919bf` | `test`: pin the double-join `conflict` branch (criterion 5, after code review)           |
+| `2da8a3b` | `test`: pin the empty typed value for a missing party-size field (criterion 3)           |
+| `3b7581e` | `refactor`: blank lines between `describe` blocks in the guest tests                     |
+| `fa37798` | `test`: coverage gate for `time-zone.ts` (TDD order step 9, done early)                  |
+| `de6a096` | `chore(skill)`: `/tdd-issue` v2 from #20                                                 |
+| `d2b4608` | `feat(guest-ui)`: final design tokens, font, and shared shell (before criterion 8)       |
+| `3c7faae` | also the coverage line for `src/lib/guest-ui/ring-progress.ts` (v2: in its first green)  |
+| `2783450` | `docs(plan)`: the owner's greeting rule and the approved waiting copy (neutral examples) |
+| `d1725f5` | `test`: [red] the error replaces the hint, and focus moves to the heading after joining  |
+| `27467a5` | `fix`: [green] for `d1725f5` (B's ruling 2 and nit N2)                                   |
+| `ffb6057` | `fix`: headings in the 540 px text column; desktop status gap closed (ruling 1, N1)      |
+| `ccbf1a5` | `fix`: the called-moment cover colour from a token (ruling 3)                            |
+| `7a4ae5d` | `test`: [red] the guest greeting, the owner's rule                                       |
+| `8d3c038` | `feat`: [green] the guest greeting, with its coverage line                               |
 
 ### What happened while testing (criteria 8–16)
 
@@ -749,11 +756,36 @@ Other commits (not TDD steps):
   zone cannot pass them.
 - **`/account`:** removed in `eed1091` (criterion 15's green), as planned.
 
-### Still open after the run
+### After the code review of criteria 8–16 (reviewer B: approve, with rulings)
 
-- `feat(guest-ui): greet the signed-in guest (#14)`: the greeting rule is undecided (owner).
+- **Privacy:** the greeting examples in the plan used an address that mirrored a real person's
+  name. The unpushed commit was amended (`1359a66` → `2783450`) with neutral examples
+  (`sam.lee2@example.com`, `ann@example.com`, `123@example.com`); only neutral examples appear in
+  tests, commit bodies, and the evidence notes.
+- **Rulings and nits:** the error replaces the hint and focus moves to the waiting heading after a
+  join (test first: `d1725f5`, then `27467a5`); headings in the 540 px text column with only the
+  form at 420 px, and `lg:grid-rows-[auto_1fr]` on the status grid (`ffb6057`); the cover colour
+  from a token (`ccbf1a5`); the empty untracked `(guest)/account` directory removed.
+- **Greeting:** tests first (`7a4ae5d`), then `8d3c038`. The first version of `greetingName` had
+  an unreachable `?? ""` fallback that the 90% branch gate caught before the commit (the same
+  lesson as #9's `serviceDayFor`); it became one `replace`.
+- **Screenshots** after the fixes (join desktop, join error, waiting with the greeting, called,
+  outcome; phone and desktop) are in the HW5 evidence folder outside the repo; the replaced
+  versions are kept as `*-before.png`.
+
+### Still open
+
 - `docs(plan): record join, cancel, and design tokens (#14)` (plan.md §2.3, §2.5, v5; TDD order
   step 10), including the token rule (`invalid_transition` only when `expectedStatus` is absent or
   equal).
-- The manual check from the issue's Delivery notes (widths, contrast, keyboard, VoiceOver,
-  reduced motion), `npm run build`, and `security-reviewer` before the PR.
+- VoiceOver on the called change (the automated part of the manual check is in the screenshots:
+  widths 360–1280 with no horizontal scroll, keyboard focus, reduced motion), and
+  `security-reviewer` before the PR.
+
+### Follow-ups (not #14)
+
+- **Shared test database:** every worktree's integration tests use the same `tablequeue_test`
+  database, so two worktrees running at once can truncate each other's rows or block on each
+  other's locks (the one timeout during criterion 12's red run). Give each worktree its own test
+  database (for example a name derived from the branch), or take a PostgreSQL advisory lock in
+  `test/integration-global-setup.ts` so runs queue instead of overlapping.
