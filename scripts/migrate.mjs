@@ -1,5 +1,6 @@
 // Applies db/migrations/*.sql in filename order, once each, recording them in schema_migrations.
-// Usage: npm run db:migrate            (uses DATABASE_URL, loaded from .env.local if present)
+// Usage: npm run db:migrate            (uses DATABASE_URL_UNPOOLED, else DATABASE_URL; .env.local
+//                                       is loaded if present; see migrationTarget below)
 //        migrate(url) from test setup  (integration tests pass TEST_DATABASE_URL)
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
@@ -8,14 +9,46 @@ import pg from "pg";
 
 const migrationsDir = fileURLToPath(new URL("../db/migrations/", import.meta.url));
 
+/** Lower-cased host without Neon's "-pooler" suffix, so pooled and direct hosts compare equal. */
+function normalizeHost(host) {
+  return host
+    .trim()
+    .toLowerCase()
+    .replace(/-pooler(?=\.|$)/, "");
+}
+
 /**
  * Picks the database the migrate CLI runs against and describes it for the build log.
+ * Throws instead of guessing: on Vercel the direct URL is required, and a preview build never
+ * migrates the production host (static Preview URLs point at production until Neon injects the
+ * preview branch's URL).
  * @param {Record<string, string | undefined>} env
  * @returns {{ url: string, description: string }}
  */
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
 export function migrationTarget(env) {
-  throw new Error("migrationTarget: not implemented");
+  const onVercel = Boolean(env.VERCEL);
+  const url = env.DATABASE_URL_UNPOOLED || (onVercel ? undefined : env.DATABASE_URL);
+  if (!url) {
+    throw new Error(
+      onVercel
+        ? "DATABASE_URL_UNPOOLED is not set: is the Neon integration connected for this environment?"
+        : "DATABASE_URL is not set (see .env.example)",
+    );
+  }
+  const host = new URL(url).hostname;
+  const environment = env.VERCEL_ENV || "local";
+
+  if (environment === "preview") {
+    const productionHost = env.PRODUCTION_DATABASE_HOST?.trim();
+    if (!productionHost || normalizeHost(productionHost) === normalizeHost(host)) {
+      throw new Error(
+        "Preview build stopped: the database is production or unverified. Redeploy this " +
+          "deployment; if it fails again, check PRODUCTION_DATABASE_HOST.",
+      );
+    }
+  }
+
+  return { url, description: `migrating ${host} (${environment})` };
 }
 
 export async function migrate(connectionString, { log = console.log } = {}) {
@@ -50,8 +83,12 @@ export async function migrate(connectionString, { log = console.log } = {}) {
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
-  migrate(process.env.DATABASE_URL).catch((error) => {
+  try {
+    const { url, description } = migrationTarget(process.env);
+    console.log(description);
+    await migrate(url);
+  } catch (error) {
     console.error(error.message);
     process.exit(1);
-  });
+  }
 }
