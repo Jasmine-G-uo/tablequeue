@@ -148,8 +148,9 @@ LIMIT 1 FOR UPDATE SKIP LOCKED`, then the compare-and-set above, in one transact
   only when `expectedStatus` is absent or equal to the row's status, and a lost race is
   `conflict` in every order. The token can only turn a would-be success into `conflict`; it is
   never an authorization input.
-- **Actions** (#14): every guest server action calls `requireGuest` first, takes the guest id
-  from the session, and calls `refresh()` after every service call (success or error), so a
+- **Actions** (#14): every guest server action calls `requireGuest` before any
+  session-dependent work or service call (only `restaurantTimeZone()` runs earlier), takes the
+  guest id from the session, and calls `refresh()` after every service call (success or error), so a
   refused join or cancel re-renders the page with the guest's current entry.
 - **Restaurant time zone** (`src/lib/queue-service/time-zone.ts`, #14): `restaurantTimeZone()`
   reads `RESTAURANT_TIME_ZONE` and throws an error naming the variable when it is missing, empty,
@@ -175,8 +176,9 @@ The owner-approved guest design (#14) defines tokens that the staff page (#15) r
 
 - **Tokens live in one place**, `src/app/globals.css`, and are exposed to Tailwind with
   `@theme inline` under semantic names: `surface`, `ink`, `ink-muted`, `focus`, `error`,
-  `accent`, `on-accent`, `pill`, `on-pill`, `field`, `ring-track`, `ring-arc`, and
-  `called-cover`.
+  `accent`, `on-accent`, `pill`, `on-pill`, `field`, `ring-track`, and `ring-arc`. One more,
+  `--called-cover`, is a plain CSS variable on the `called` surface, used only by the
+  `.called-cover` rule (the called moment); it is not exposed to Tailwind.
 - **Surfaces:** a `data-surface` attribute on a page's full-height wrapper picks the values:
   `page` (forms and outcomes), `waiting`, and `called`. `ink`, `focus`, and `error` change per
   surface, so focus rings and errors keep their contrast on every background. Light mode only.
