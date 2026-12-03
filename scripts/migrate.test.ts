@@ -6,6 +6,8 @@ const PROD_DIRECT = "postgresql://owner:s3cret-pw@ep-prod-123.us-east-1.aws.neon
 const PROD_POOLED =
   "postgresql://owner:s3cret-pw@ep-prod-123-pooler.us-east-1.aws.neon.tech/neondb";
 const PREVIEW_DIRECT = "postgresql://owner:s3cret-pw@ep-prev-456.us-east-1.aws.neon.tech/neondb";
+const PREVIEW_POOLED =
+  "postgresql://owner:s3cret-pw@ep-prev-456-pooler.us-east-1.aws.neon.tech/neondb";
 const PROD_HOST = "ep-prod-123.us-east-1.aws.neon.tech";
 
 describe("migrationTarget: which database the migrate CLI uses", () => {
@@ -58,7 +60,8 @@ describe("migrationTarget: which database the migrate CLI uses", () => {
 });
 
 describe("migrationTarget: preview guard (a preview build never migrates production)", () => {
-  const preview = { VERCEL: "1", VERCEL_ENV: "preview" };
+  // A complete preview: the runtime pool's DATABASE_URL points at the preview branch too.
+  const preview = { VERCEL: "1", VERCEL_ENV: "preview", DATABASE_URL: PREVIEW_POOLED };
 
   it("refuses when PRODUCTION_DATABASE_HOST is not set", () => {
     expect(() => migrationTarget({ ...preview, DATABASE_URL_UNPOOLED: PREVIEW_DIRECT })).toThrow(
@@ -162,17 +165,22 @@ describe("migrationTarget: the guard covers every non-production Vercel build", 
     expect(() =>
       migrationTarget({
         VERCEL: "1",
+        DATABASE_URL: PREVIEW_POOLED,
         DATABASE_URL_UNPOOLED: PROD_DIRECT,
         PRODUCTION_DATABASE_HOST: PROD_HOST,
       }),
     ).toThrow(/build stopped/);
-    expect(() => migrationTarget({ VERCEL: "1", DATABASE_URL_UNPOOLED: PREVIEW_DIRECT })).toThrow(
-      /build stopped/,
-    );
+    expect(() =>
+      migrationTarget({
+        VERCEL: "1",
+        DATABASE_URL: PREVIEW_POOLED,
+        DATABASE_URL_UNPOOLED: PREVIEW_DIRECT,
+      }),
+    ).toThrow(/build stopped/);
   });
 
   it("refuses a development build against the production host or without the variable", () => {
-    const development = { VERCEL: "1", VERCEL_ENV: "development" };
+    const development = { VERCEL: "1", VERCEL_ENV: "development", DATABASE_URL: PREVIEW_POOLED };
     expect(() =>
       migrationTarget({
         ...development,
@@ -201,6 +209,7 @@ describe("migrationTarget: the guard covers every non-production Vercel build", 
         migrationTarget({
           VERCEL: "1",
           VERCEL_ENV: "preview",
+          DATABASE_URL: PREVIEW_POOLED,
           DATABASE_URL_UNPOOLED: PREVIEW_DIRECT,
           PRODUCTION_DATABASE_HOST: value,
         });
@@ -219,6 +228,64 @@ describe("migrationTarget: the guard covers every non-production Vercel build", 
       VERCEL_ENV: "production",
       DATABASE_URL_UNPOOLED: PROD_DIRECT,
       PRODUCTION_DATABASE_HOST: PROD_DIRECT,
+    });
+    expect(target.url).toBe(PROD_DIRECT);
+  });
+});
+
+describe("migrationTarget: the guard also checks the runtime pool's DATABASE_URL", () => {
+  const nonProduction = [
+    { VERCEL: "1", VERCEL_ENV: "preview" },
+    { VERCEL: "1", VERCEL_ENV: "development" },
+    { VERCEL: "1" },
+  ];
+
+  it("refuses when DATABASE_URL points at production while DATABASE_URL_UNPOOLED does not", () => {
+    for (const vercel of nonProduction) {
+      for (const runtimeUrl of [
+        PROD_POOLED,
+        PROD_DIRECT,
+        PROD_POOLED.replace("ep-prod-123", "EP-PROD-123"),
+        PROD_POOLED.replace(".neon.tech/", ".neon.tech./"),
+      ]) {
+        let message = "";
+        try {
+          migrationTarget({
+            ...vercel,
+            DATABASE_URL: runtimeUrl,
+            DATABASE_URL_UNPOOLED: PREVIEW_DIRECT,
+            PRODUCTION_DATABASE_HOST: PROD_HOST,
+          });
+        } catch (error) {
+          message = (error as Error).message;
+        }
+        expect(message).toMatch(/build stopped: the database is production or unverified/);
+        expect(message).not.toContain("s3cret-pw");
+        expect(message).not.toContain("ep-prod-123");
+      }
+    }
+  });
+
+  it("refuses a non-production Vercel build without DATABASE_URL (fails closed)", () => {
+    for (const vercel of nonProduction) {
+      for (const runtimeUrl of [undefined, ""]) {
+        expect(() =>
+          migrationTarget({
+            ...vercel,
+            DATABASE_URL: runtimeUrl,
+            DATABASE_URL_UNPOOLED: PREVIEW_DIRECT,
+            PRODUCTION_DATABASE_HOST: PROD_HOST,
+          }),
+        ).toThrow(/build stopped: DATABASE_URL is not set/);
+      }
+    }
+  });
+
+  it("still lets a production build migrate without DATABASE_URL", () => {
+    const target = migrationTarget({
+      VERCEL: "1",
+      VERCEL_ENV: "production",
+      DATABASE_URL_UNPOOLED: PROD_DIRECT,
     });
     expect(target.url).toBe(PROD_DIRECT);
   });
