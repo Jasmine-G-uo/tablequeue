@@ -41,9 +41,10 @@ let pool: Pool | undefined;
  *
  * On Vercel `DATABASE_URL` is Neon's pooled (PgBouncer) URL. Its `sslmode=require` is passed to pg
  * as `sslmode=verify-full` (Neon's advice for node-postgres): the same verified TLS, without pg's
- * alias warning, and unchanged when pg 9 gives `require` libpq's weaker meaning. PgBouncer absorbs many small client pools, so each instance keeps a few
- * connections and closes idle ones after 5 s; a client that dies while idle (for example after
- * an instance suspends) is reported through the error listener below instead of crashing.
+ * alias warning, and unchanged when pg 9 gives `require` libpq's weaker meaning. PgBouncer
+ * absorbs many small client pools, so each instance keeps a few connections and closes idle ones
+ * after 5 s; a client that dies while idle (for example after an instance suspends) is reported
+ * through the error listener below instead of crashing.
  */
 export function getPool(): Pool {
   if (!pool) {
