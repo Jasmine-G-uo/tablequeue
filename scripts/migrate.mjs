@@ -33,9 +33,10 @@ const BARE_HOST = /^[a-z0-9.-]+$/i;
 /**
  * Picks the database the migrate CLI runs against and describes it for the build log.
  * Throws instead of guessing: on Vercel the direct URL is required, and every Vercel build except
- * production must prove it is not migrating the production host (static Preview URLs point at
- * production until Neon injects the preview branch's URL). A missing or malformed
- * PRODUCTION_DATABASE_HOST fails closed, and its value is never echoed.
+ * production must prove that neither the migrate target (DATABASE_URL_UNPOOLED) nor the runtime
+ * pool (DATABASE_URL) is the production host (static Preview URLs point at production until Neon
+ * injects the preview branch's URL). A missing DATABASE_URL or a missing or malformed
+ * PRODUCTION_DATABASE_HOST fails closed, and no value is ever echoed.
  * @param {Record<string, string | undefined>} env
  * @returns {{ url: string, description: string }}
  */
@@ -61,9 +62,21 @@ export function migrationTarget(env) {
           "(e.g. ep-xxxx.us-east-1.aws.neon.tech), not a URL; never put a password in it.",
       );
     }
+    // The runtime pool uses DATABASE_URL, so it must be off production too (fail closed if unset).
+    if (!env.DATABASE_URL) {
+      throw new Error(
+        `${label} build stopped: DATABASE_URL is not set, so the runtime database cannot be ` +
+          "checked. Is the Neon integration connected for this environment?",
+      );
+    }
+    const runtimeHost = new URL(env.DATABASE_URL).hostname;
     // A value made only of dots normalizes to "" and counts as unset.
     const production = normalizeHost(productionHost);
-    if (!production || production === normalizeHost(host)) {
+    if (
+      !production ||
+      production === normalizeHost(host) ||
+      production === normalizeHost(runtimeHost)
+    ) {
       throw new Error(
         `${label} build stopped: the database is production or unverified. Redeploy this ` +
           "deployment; if it fails again, check PRODUCTION_DATABASE_HOST.",
