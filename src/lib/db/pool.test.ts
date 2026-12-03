@@ -32,6 +32,14 @@ describe("getPool", () => {
     expect(created.options.max).toBe(5);
   });
 
+  it("asks pg for verify-full when Neon's URL says sslmode=require", async () => {
+    const created = await freshPool();
+
+    expect(created.options.connectionString).toBe(
+      URL_WITH_PASSWORD.replace("sslmode=require", "sslmode=verify-full"),
+    );
+  });
+
   it("logs an idle-client error by message only, never the connection string or password", async () => {
     const created = await freshPool();
     const logged = vi.spyOn(console, "error").mockImplementation(() => {});

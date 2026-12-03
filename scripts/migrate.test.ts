@@ -41,6 +41,15 @@ describe("migrationTarget: which database the migrate CLI uses", () => {
     expect(target.description).not.toMatch(/s3cret-pw|owner/);
   });
 
+  it("asks pg for verify-full when Neon's URL says sslmode=require", () => {
+    const target = migrationTarget({
+      VERCEL: "1",
+      VERCEL_ENV: "production",
+      DATABASE_URL_UNPOOLED: `${PROD_DIRECT}?sslmode=require&channel_binding=require`,
+    });
+    expect(target.url).toBe(`${PROD_DIRECT}?sslmode=verify-full&channel_binding=require`);
+  });
+
   it("labels a run outside Vercel as local", () => {
     expect(migrationTarget({ DATABASE_URL: LOCAL }).description).toBe(
       "migrating localhost (local)",
