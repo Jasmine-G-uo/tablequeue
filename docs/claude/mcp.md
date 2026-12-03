@@ -89,7 +89,9 @@ database role (see "What it does not do").
 
 1. Start `claude` **from the repo root**. The `--config db/dbhub.toml` path is relative to the
    directory `claude` was started in.
-2. Approve `tablequeue-db` when Claude Code asks (once per developer).
+2. Approve `tablequeue-db` when Claude Code asks: choose "Use this MCP server". Claude Code
+   remembers the choice per project path, so **every new git worktree asks again**. The default
+   option is "Continue without using this MCP server", and Esc rejects the server.
 3. Run `/mcp`: `tablequeue-db` shows as connected, with the tools `execute_sql` and
    `search_objects`.
 4. From a shell, `claude mcp get tablequeue-db` shows the scope as "Project config (shared via
@@ -113,9 +115,12 @@ Troubleshooting:
 - Running `SELECT`s with `execute_sql`, for example to check what a migration created. For #9:
   after `003_queue.sql` runs, confirm that `queue_entries` exists, that `queue_counters` has its
   primary key on `(restaurant_id, service_day)`, and that the partial unique index for one
-  active entry per guest is there.
+  active entry per guest is there. `search_objects` lists that index as a plain unique index (at
+  `detail_level` `summary` and `full`) without its `WHERE` condition; query `pg_indexes` with
+  `execute_sql` to see it.
 - The tools appear as `mcp__tablequeue-db__search_objects` and `mcp__tablequeue-db__execute_sql`.
-  `/tdd-issue` may use them after a migration, but they never replace a test.
+  `/tdd-issue` uses them after a migration when the issue asks for the check, but they never
+  replace a test.
 
 ## What it does not do
 

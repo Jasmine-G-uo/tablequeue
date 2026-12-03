@@ -56,8 +56,9 @@ branch per issue → Explore → Plan (committed to `docs/plans/`) → test-firs
 PR with AI disclosure → green CI → partner review → merge commit. Details in `workflow.md` and
 `testing.md`.
 
-- Build an issue test-first with `/tdd-issue <n>` (`.claude/skills/tdd-issue/`; it stops before
-  push/PR). The read-only database MCP is set up in `docs/claude/mcp.md`.
+- Build an issue test-first with `/tdd-issue <n>`, or `/tdd-issue <n> <k>` to stop after
+  criterion k (`.claude/skills/tdd-issue/`; it stops before push/PR). The read-only database MCP
+  is set up in `docs/claude/mcp.md`.
 
 ## Do
 
