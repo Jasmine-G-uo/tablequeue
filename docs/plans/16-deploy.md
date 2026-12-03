@@ -99,7 +99,8 @@ max: 5 })` per server instance. It sets no SSL options and no idle timeout. `src
 - Neon connection strings carry `sslmode=require` (and `channel_binding=require`). In
   pg-connection-string 2.14.1, `sslmode=require` is an alias for `verify-full`, which checks the
   certificate and host name. Neon uses a public CA, so it works with no extra SSL options. pg
-  prints one `SECURITY WARNING` about the alias per process.
+  prints one `SECURITY WARNING` about the alias per process (handled later by asking for
+  `verify-full` explicitly; see "Preview evidence and the pg SSL warning").
 - pg ignores `channel_binding` in the URL. Channel binding is turned on only by the
   `enableChannelBinding: true` client option. Without it, pg authenticates with plain
   SCRAM-SHA-256 over TLS, which Neon accepts.
@@ -390,3 +391,18 @@ profile for staff):
    (`ep-prod….neon.tech.`, a fully qualified name for the same endpoint) let a preview pass
    against production. `normalizeHost` now strips trailing dots on both sides, and a value made
    only of dots counts as unset.
+
+### Preview evidence and the pg SSL warning
+
+1. **Preview isolation proven** on the redeployed `chore/16-deploy` preview (owner's screens):
+   the build log shows `migrating [REDACTED] (preview)` (Vercel redacts the host because it is
+   part of a Sensitive value) followed by `applied 001_users.sql` and
+   `applied 002_login_attempts.sql`, so the guard passed; Neon lists `preview/chore/16-deploy`
+   next to `main`; registering on the preview URL worked. Recorded in the PR body.
+2. **pg SSL warning:** the build log printed pg-connection-string's "SECURITY WARNING: The SSL
+   modes 'prefer', 'require', and 'verify-ca' are treated as aliases for 'verify-full'". Neon's
+   node-postgres guides recommend `sslmode=verify-full`, and the injected URLs can't be edited
+   (Sensitive, integration-managed), so `src/lib/db/ssl-mode.mjs` rewrites an aliased mode to
+   `verify-full` for both the migrate target and the app pool, built test-first. TLS behaviour
+   is unchanged today (certificate and host name verified) and stays that way when pg 9 gives
+   `require` libpq's weaker meaning. A URL with `uselibpqcompat=true` is left alone.
