@@ -339,11 +339,11 @@ Verification, as planned:
 | 6   | `/` menu                                  | One `/tdd-issue`, v2's description and hint (screenshots 05, 06)                                               |
 | 7   | Privacy scan                              | Clean: no home paths or personal names; repository-slug links kept, as in `docs/hw4`                           |
 | 8   | Relative links and anchors                | 0 broken (scripted), across the CHANGELOG, this plan, `CLAUDE.md`, and `docs/hw5`                              |
-| 9   | Retrospective length                      | 956 words                                                                                                      |
+| 9   | Retrospective length                      | 971 words                                                                                                      |
 
 Differences from the plan:
 
-- `SKILL.md` is 228 lines, over the ~200 target, with the first-run-pass and database procedures
+- `SKILL.md` is 232 lines, over the ~200 target, with the first-run-pass and database procedures
   moved to supporting files as the size rule allowed; the rest is the headless grants example.
 - v2 shows `$ARGUMENTS` and explains how to read it instead of embedding `$0`, because an argument
   that is not given stays as literal text.

@@ -25,9 +25,14 @@ claude -p '/tdd-issue 14' --output-format stream-json --verbose \
 
 No `<k>` argument was needed, since criterion 16 is the last. The grants follow v2's list: no
 `git restore` (v2 uses `git checkout -- <file>`), and no `psql` (no migration was edited). v2 has
-an end (`<k>`) but no start, so the appended note still said "criteria 1–7 and all sixteen todos
-already exist: skip step 1 and start at criterion 8". Session 2 resumed with `--resume` and the
-answers to session 1's questions.
+an end (`<k>`) but no start, so the appended scope note still carried the start (quoted from the
+run's command record; the stream-json log does not contain the system prompt):
+
+```text
+Criteria 1-7 are already built and the descriptions commit (4a24de8) already holds all sixteen it.todo lines: do NOT write, rewrite, or re-commit any descriptions (skip step 1). Start at criterion 8 (Status page) …
+```
+
+Session 2 resumed with `--resume` and the answers to session 1's questions.
 
 ---
 
