@@ -83,7 +83,28 @@ describe("stop hook", () => {
     });
   });
 
-  it.todo(
-    "The Stop hook checks `stop_hook_active` and never blocks twice in a row, so it cannot loop.",
-  );
+  describe("The Stop hook checks `stop_hook_active` and never blocks twice in a row, so it cannot loop.", () => {
+    it("lets Claude stop without running the tests when a Stop hook already continued this turn", async () => {
+      const runTests = vi.fn(() => FAILED);
+      const lastCommitSubject = vi.fn(() => "chore: x");
+      const stdout = vi.fn();
+      const code = await main({ stdin: stopInput(true), runTests, lastCommitSubject, stdout });
+      expect(code).toBe(0);
+      expect(runTests).not.toHaveBeenCalled();
+      expect(stdout).not.toHaveBeenCalled();
+    });
+
+    it("blocks the first stop but not the second, even though the tests still fail", async () => {
+      const outputs: string[] = [];
+      const io = {
+        runTests: () => FAILED,
+        lastCommitSubject: () => "chore: x",
+        stdout: (text: string) => outputs.push(text),
+      };
+      await main({ stdin: stopInput(false), ...io });
+      await main({ stdin: stopInput(true), ...io });
+      expect(outputs).toHaveLength(1);
+      expect(JSON.parse(outputs[0])).toMatchObject({ decision: "block" });
+    });
+  });
 });
