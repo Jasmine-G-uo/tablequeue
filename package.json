@@ -14,7 +14,8 @@
     "test:integration": "vitest run --project integration --passWithNoTests",
     "test:coverage": "vitest run --project unit --coverage --passWithNoTests",
     "test:watch": "vitest --project unit",
-    "db:migrate": "node --env-file-if-exists=.env.local scripts/migrate.mjs"
+    "db:migrate": "node --env-file-if-exists=.env.local scripts/migrate.mjs",
+    "vercel-build": "npm run db:migrate && npm run build"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",
@@ -46,6 +47,6 @@
     "vitest": "^5.1.1"
   },
   "engines": {
-    "node": ">=24"
+    "node": "24.x"
   }
 }

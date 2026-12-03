@@ -1,18 +1,117 @@
 // Applies db/migrations/*.sql in filename order, once each, recording them in schema_migrations.
-// Usage: npm run db:migrate            (uses DATABASE_URL, loaded from .env.local if present)
+// Usage: npm run db:migrate            (uses DATABASE_URL_UNPOOLED, else DATABASE_URL; .env.local
+//                                       is loaded if present; see migrationTarget below)
 //        migrate(url) from test setup  (integration tests pass TEST_DATABASE_URL)
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import pg from "pg";
+import { withExplicitSslMode } from "../src/lib/db/ssl-mode.mjs";
 
 const migrationsDir = fileURLToPath(new URL("../db/migrations/", import.meta.url));
+
+// Session-level advisory lock that serializes migration runs on one database (for example a
+// manual db:migrate during a Vercel build). Session locks need a direct connection, which is why
+// Vercel builds migrate through DATABASE_URL_UNPOOLED and never through PgBouncer.
+const MIGRATION_LOCK_ID = 6983016;
+
+/**
+ * Lower-cased host without trailing dots or Neon's "-pooler" suffix, so a fully qualified name
+ * ("host.") and the pooled and direct hosts all compare equal.
+ */
+function normalizeHost(host) {
+  return host
+    .trim()
+    .toLowerCase()
+    .replace(/\.+$/, "")
+    .replace(/-pooler(?=\.|$)/, "");
+}
+
+/**
+ * Host of a database URL. A URL that does not parse is refused with a fresh Error naming only the
+ * variable: Node's "Invalid URL" keeps the raw string (password included) in error.input.
+ */
+function hostOf(url, name, prefix) {
+  try {
+    return new URL(url).hostname;
+  } catch {
+    throw new Error(`${prefix}${name} is not a valid URL`);
+  }
+}
+
+// A bare host name: letters, digits, dots and hyphens. Rejects URLs, ports, paths and credentials.
+const BARE_HOST = /^[a-z0-9.-]+$/i;
+
+/**
+ * Picks the database the migrate CLI runs against and describes it for the build log.
+ * Throws instead of guessing: on Vercel the direct URL is required, and every Vercel build except
+ * production must prove that neither the migrate target (DATABASE_URL_UNPOOLED) nor the runtime
+ * pool (DATABASE_URL) is the production host (static Preview URLs point at production until Neon
+ * injects the preview branch's URL). A missing DATABASE_URL or a missing or malformed
+ * PRODUCTION_DATABASE_HOST fails closed, and no value is ever echoed.
+ * @param {Record<string, string | undefined>} env
+ * @returns {{ url: string, description: string }}
+ */
+export function migrationTarget(env) {
+  const onVercel = Boolean(env.VERCEL || env.VERCEL_ENV);
+  const url = env.DATABASE_URL_UNPOOLED || (onVercel ? undefined : env.DATABASE_URL);
+  if (!url) {
+    throw new Error(
+      onVercel
+        ? "DATABASE_URL_UNPOOLED is not set: is the Neon integration connected for this environment?"
+        : "DATABASE_URL is not set (see .env.example)",
+    );
+  }
+  const environment = env.VERCEL_ENV || (onVercel ? "unknown" : "local");
+  const guarded = onVercel && environment !== "production";
+  const label = environment === "preview" ? "Preview" : `Non-production (${environment})`;
+  const prefix = guarded ? `${label} build stopped: ` : "";
+  const host = hostOf(
+    url,
+    env.DATABASE_URL_UNPOOLED ? "DATABASE_URL_UNPOOLED" : "DATABASE_URL",
+    prefix,
+  );
+
+  if (guarded) {
+    const productionHost = env.PRODUCTION_DATABASE_HOST?.trim() ?? "";
+    if (productionHost && !BARE_HOST.test(productionHost)) {
+      throw new Error(
+        `${label} build stopped: PRODUCTION_DATABASE_HOST must be a bare host name ` +
+          "(e.g. ep-xxxx.us-east-1.aws.neon.tech), not a URL; never put a password in it.",
+      );
+    }
+    // The runtime pool uses DATABASE_URL, so it must be off production too (fail closed if unset).
+    if (!env.DATABASE_URL) {
+      throw new Error(
+        `${label} build stopped: DATABASE_URL is not set, so the runtime database cannot be ` +
+          "checked. Is the Neon integration connected for this environment?",
+      );
+    }
+    const runtimeHost = hostOf(env.DATABASE_URL, "DATABASE_URL", prefix);
+    // A value made only of dots normalizes to "" and counts as unset.
+    const production = normalizeHost(productionHost);
+    if (
+      !production ||
+      production === normalizeHost(host) ||
+      production === normalizeHost(runtimeHost)
+    ) {
+      throw new Error(
+        `${label} build stopped: the database is production or unverified. Redeploy this ` +
+          "deployment; if it fails again, check PRODUCTION_DATABASE_HOST.",
+      );
+    }
+  }
+
+  return { url: withExplicitSslMode(url), description: `migrating ${host} (${environment})` };
+}
 
 export async function migrate(connectionString, { log = console.log } = {}) {
   if (!connectionString) throw new Error("migrate: no database URL given");
   const client = new pg.Client({ connectionString });
   await client.connect();
   try {
+    // A second run waits here, then finds every file already applied.
+    await client.query("SELECT pg_advisory_lock($1)", [MIGRATION_LOCK_ID]);
     await client.query(`CREATE TABLE IF NOT EXISTS schema_migrations (
       name text PRIMARY KEY,
       applied_at timestamptz NOT NULL DEFAULT now()
@@ -35,13 +134,19 @@ export async function migrate(connectionString, { log = console.log } = {}) {
       }
     }
   } finally {
+    // Closing the session releases the lock too; unlocking first just frees it sooner.
+    await client.query("SELECT pg_advisory_unlock($1)", [MIGRATION_LOCK_ID]).catch(() => {});
     await client.end();
   }
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
-  migrate(process.env.DATABASE_URL).catch((error) => {
+  try {
+    const { url, description } = migrationTarget(process.env);
+    console.log(description);
+    await migrate(url);
+  } catch (error) {
     console.error(error.message);
     process.exit(1);
-  });
+  }
 }

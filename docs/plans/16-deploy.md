@@ -1,0 +1,427 @@
+# Issue #16: Deploy to Vercel with Neon PostgreSQL
+
+## Explore findings
+
+_Read-only exploration before any change. Sources: issue #16, `CLAUDE.md`, `docs/claude/*.md`,
+`docs/plan.md` (AD-4), `scripts/migrate.mjs`, `src/lib/db/pool.ts`, `src/auth.ts`,
+`src/lib/auth/config.ts`, `.env.example`, `.github/workflows/ci.yml`, `package.json`,
+`next.config.ts`, the installed packages in `node_modules/` (next 16.4.6, next-auth
+5.0.0-beta.32 / @auth/core 0.41.3, pg 8.23.1 / pg-connection-string 2.14.1 / pg-pool 3.14.0), the
+Neon docs for the Vercel-managed integration, and the Vercel docs on builds, environment
+variables and connection pooling._
+
+### What the owner has already set up
+
+- Vercel project `tablequeue`, imported from `Jasmine-G-uo/tablequeue`, production branch `main`,
+  production URL <https://tablequeue-ecru.vercel.app/>. Every PR already gets a preview deploy
+  and every push to `main` deploys production (criterion 1 is met by the import).
+- Vercel env vars: `RESTAURANT_TIME_ZONE` (Production + Preview) and `AUTH_SECRET` (separate
+  Sensitive values for Production and Preview).
+- Neon is connected through **Vercel Storage** (the Vercel-managed integration), confirmed from
+  the owner's Vercel screen: resource `tablequeue-db` (region `iad1`, Free plan, no Better Auth,
+  no Realtime), connected for Production + Preview. "Create database branch for deployment" is
+  on for Preview only, not Production. The custom prefix is `DATABASE`, which gives the names
+  `DATABASE_URL` (pooled, through PgBouncer) and `DATABASE_URL_UNPOOLED` (direct), plus
+  `PGHOST` and the rest. "Sensitive" is on, so the values are write-only in Vercel.
+- Nothing has been redeployed since the database was connected. The current production
+  deployment runs against an empty database with no schema.
+- GitHub secret scanning and push protection are enabled. `gh api repos/Jasmine-G-uo/tablequeue`
+  returns `secret_scanning: enabled`, `secret_scanning_push_protection: enabled`, and
+  `secret_scanning_non_provider_patterns: disabled`. The repository is public.
+
+### What the code does today
+
+- **Migrations:** `scripts/migrate.mjs` applies `db/migrations/*.sql` in order. Each file runs in
+  its own transaction and is recorded in `schema_migrations`. The CLI entry reads only
+  `DATABASE_URL`, and `npm run db:migrate` adds `--env-file-if-exists=.env.local`. Node's
+  `--env-file` does not override variables already set in the environment, so an explicit
+  `DATABASE_URL=… npm run db:migrate` wins over `.env.local`. The runner takes no lock, so two
+  runs at the same moment can both try the same file. One then fails on the `schema_migrations`
+  primary key or on the DDL.
+- **Pool:** `src/lib/db/pool.ts` lazily builds one `pg.Pool({ connectionString: DATABASE_URL,
+max: 5 })` per server instance. It sets no SSL options and no idle timeout. `src/auth.ts`
+  passes `NextAuth` a lazy config function, so the build never opens a connection.
+- **Build:** `npm run build` is `next build` and needs no database. The CI `build` job has no
+  Postgres service, so the build must stay database-free in CI.
+- **CI** sets throwaway `AUTH_SECRET`, `DATABASE_URL`, `TEST_DATABASE_URL`, and
+  `RESTAURANT_TIME_ZONE` in the workflow file.
+- **`.env.example`** lists `DATABASE_URL`, `TEST_DATABASE_URL`, `AUTH_SECRET`,
+  `RESTAURANT_TIME_ZONE`, and `AUTH_TRUST_HOST=true` (for local `next start`).
+- There is no `vercel.json`.
+
+### Auth.js on Vercel (installed versions)
+
+- `@auth/core/lib/utils/env.js` `setEnvDefaults` sets
+  `trustHost ??= !!(AUTH_URL ?? AUTH_TRUST_HOST ?? VERCEL ?? CF_PAGES ?? NODE_ENV !== "production")`.
+  Vercel exposes the system variable `VERCEL=1` at build and at runtime (Vercel docs, "System
+  environment variables"), so **no host setting is needed on Vercel**, provided "Automatically
+  expose System Environment Variables" stays on in the project settings (the default).
+- `AUTH_URL` / `NEXTAUTH_URL` would pin every request to one origin (`next-auth/lib/env.js`
+  `reqWithEnvURL`, `createActionURL`). Each preview has its own URL, so `AUTH_URL` must **not**
+  be set in Vercel. Credentials sign-in needs no OAuth callback URL.
+- The secret comes from `AUTH_SECRET` (also `AUTH_SECRET_1..3` for rotation).
+- `buildAuthConfig` uses `useSecureCookies` and the `__Secure-` cookie prefix when
+  `NODE_ENV === "production"`. Vercel builds Preview and Production with
+  `NODE_ENV=production` over HTTPS, so both get Secure cookies.
+
+### Next.js 16 (bundled docs)
+
+- `node_modules/next/dist/docs/01-app/01-getting-started/17-deploying.md` lists Vercel as a
+  verified adapter. Nothing in `next.config.ts` (`cacheComponents`, `partialPrefetching`,
+  Turbopack CSS rule) is Vercel-specific.
+- `02-guides/environment-variables.md`: variables without `NEXT_PUBLIC_` stay on the server and
+  are read at runtime. We have no `NEXT_PUBLIC_` variables, so a value changed in Vercel takes
+  effect on the next deploy without code changes.
+
+### Neon through Vercel Storage (Neon docs, "Vercel-Managed Integration")
+
+- With the configured prefix `DATABASE`, the integration injects `DATABASE_URL` (**pooled**, PgBouncer),
+  `DATABASE_URL_UNPOOLED` (**direct**), `PGHOST`, `PGHOST_UNPOOLED`, `PGUSER`, `PGDATABASE`,
+  `PGPASSWORD`, legacy `POSTGRES_*`, and `NEON_PROJECT_ID`. We use only the first two.
+- **Production** uses the integration's dedicated production branch (the Neon default branch
+  at creation).
+- **Preview:** for each deployment Neon creates, or reuses, a branch named
+  `preview/<git-branch>` from the default branch. Its connection variables are "injected via
+  webhook at deployment time, overriding preview environment variables for this deployment
+  only", and they do not show in the Vercel settings. Neon's own recommended flow is to "run
+  migrations in build step so schema matches code", which suggests the injected variables are
+  normally present during the build. That is not guaranteed: Neon users report that the first
+  build of a new Git branch can start before the per-deployment variables are injected. That
+  build then sees the static Preview values, which point at the production branch.
+- Preview branches are deleted only when their Vercel deployments are removed (6-month default
+  retention), not when the PR closes.
+- A preview branch is a **copy of the default branch's data**. If production is the default
+  branch, preview code can read a snapshot of production users (emails and password hashes),
+  but it cannot write to live data.
+
+### pg against Neon
+
+- Neon connection strings carry `sslmode=require` (and `channel_binding=require`). In
+  pg-connection-string 2.14.1, `sslmode=require` is an alias for `verify-full`, which checks the
+  certificate and host name. Neon uses a public CA, so it works with no extra SSL options. pg
+  prints one `SECURITY WARNING` about the alias per process (handled later by asking for
+  `verify-full` explicitly; see "Preview evidence and the pg SSL warning").
+- pg ignores `channel_binding` in the URL. Channel binding is turned on only by the
+  `enableChannelBinding: true` client option. Without it, pg authenticates with plain
+  SCRAM-SHA-256 over TLS, which Neon accepts.
+- **Vercel Fluid compute:** Vercel's guidance for `pg` pools is to create the pool at module
+  scope, call `attachDatabasePool(pool)` from `@vercel/functions` so idle clients are released
+  before an instance suspends, and use a short idle timeout (about 5 s). The pooled
+  `DATABASE_URL` goes through Neon's PgBouncer, which accepts many client connections, so a few
+  connections per instance is safe. (Code review dropped `attachDatabasePool` because of its
+  production dependency tree; see the Runtime pool row.)
+
+### Risks found
+
+1. **Preview isolation fails silently.** If the Neon webhook has not overridden a preview
+   deployment (for example, the first build of a new branch), the Preview environment's static
+   `DATABASE_URL` / `DATABASE_URL_UNPOOLED` are used. Those point at the production branch, so
+   the preview would migrate and write production.
+2. **A migration succeeds but `next build` fails.** The database is then ahead of the
+   production code. Migrations must stay backward compatible (add, never drop or rename in the
+   same deploy).
+3. **Concurrent migrations.** Vercel Hobby runs one build at a time, so two builds don't
+   overlap. A manual `npm run db:migrate` during a build can still run `migrate` at the same
+   time as the build.
+4. **Previews are not reachable by the partner.** Vercel Authentication protects previews by
+   default, and on a Hobby team only the owner can sign in.
+5. **Push protection blind spots.** Provider patterns are on and non-provider patterns are off.
+   A random `AUTH_SECRET` or a `postgres://` URL with a password may not be detected. The
+   `.gitignore` (`.env*`) and Claude's deny rules stay as the other layers.
+
+## Plan
+
+### Decisions
+
+| Topic                    | Decision                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | Why                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| When migrations run      | `vercel.json` sets `"buildCommand": "npm run vercel-build"` explicitly (we don't rely on Vercel auto-detecting a `vercel-build` script); `package.json` gets `"vercel-build": "npm run db:migrate && npm run build"`. Every Production and Preview deploy migrates its own database, then builds.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | One committed place, no dashboard override to click. Neon's documented flow runs migrations in the build step. `npm run build` stays database-free, so the CI `build` job is unchanged.                                                                                                                                                                                                                                                                                                                      |
+| Failure stops the deploy | `migrate.mjs` already exits 1 on any error, so `&&` skips `next build` and the deployment fails. A failed Production build is never promoted, so the previous production deploy stays live.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | The schema is never behind the code that is served.                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| Which URL migrates       | The `migrate.mjs` CLI entry uses `DATABASE_URL_UNPOOLED`, falling back to `DATABASE_URL`. When `VERCEL` is set and `DATABASE_URL_UNPOOLED` is missing, it refuses to run and the build fails. It logs `migrating <host> (<VERCEL_ENV>)`: the host only, never the user or password.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | DDL and session-level locks belong on a direct connection, not PgBouncer. Failing closed on Vercel catches a missing Neon connection. The host in the build log is the preview isolation proof. Local and CI runs are unchanged (no unpooled variable, so the fallback applies).                                                                                                                                                                                                                             |
+| Concurrent migrations    | `migrate()` takes `pg_advisory_lock(<constant>)` after connecting and releases it in `finally`. On Vercel the lock always runs on the `DATABASE_URL_UNPOOLED` connection, never through PgBouncer (local and CI runs fall back to `DATABASE_URL`, which is a direct connection there).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | Vercel Hobby runs one build at a time, so the real overlap is a manual `npm run db:migrate` (for example, the owner against production) while a build is migrating. The second run waits, then finds nothing to apply. This works only on a direct connection, which is the row above.                                                                                                                                                                                                                       |
+| Runtime pool             | `pool.ts` keeps `DATABASE_URL` (pooled) and `max: 5`, adds `idleTimeoutMillis: 5000` and `pool.on("error", …)`, which logs the error message and never the URL. No `ssl` option; an aliased `sslmode` in the URL is passed as `verify-full` (see "Preview evidence and the pg SSL warning"). **No `@vercel/functions` / `attachDatabasePool`** (code review B2).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | PgBouncer absorbs many small pools, and the short idle timeout plus the error listener already cover a client that dies while idle. `@vercel/functions`' root import pulls `@vercel/oidc` → `@vercel/cli-exec` → `execa` → `cross-spawn` into every serverless function (about 12 production packages; `npm audit --omit=dev` went from clean to 1 critical) for a small benefit. `sslmode=require` in Neon's URL already gives verified TLS. AD-4 holds: still a `pg` pool with interactive transactions.   |
+| Auth.js host             | No `AUTH_URL` or `AUTH_TRUST_HOST` in Vercel. `VERCEL=1` makes Auth.js trust the host. `.env.example` gets a comment that `AUTH_URL` must stay unset.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | `AUTH_URL` would pin every preview to one origin. Auth.js 0.41.3 already trusts the host on Vercel.                                                                                                                                                                                                                                                                                                                                                                                                          |
+| Preview isolation guard  | **Mandatory and fail-closed (plan review B1, code review B1).** A build counts as Vercel when `VERCEL` or `VERCEL_ENV` is set. Every Vercel build except `VERCEL_ENV=production` (preview, development, or unset) needs a Preview-only, non-secret Vercel variable `PRODUCTION_DATABASE_HOST` holding the production branch's direct host. The migrate CLI refuses to run if the variable is unset or empty, if it is not a bare host name (`/^[a-z0-9.-]+$/i` after trim, so no URL, port, path or password), or if it equals the migrate target's host (`DATABASE_URL_UNPOOLED`) **or the runtime pool's host (`DATABASE_URL`)**; a missing `DATABASE_URL` fails closed too (partner review), and a URL that does not parse is refused with a fresh error that names only the variable. **Outside the threat model:** the guard compares the URL's host field, so hand-made URLs with a `?host=` override, a %-encoded host, or a scheme-less `user:pw@host` string are not covered; the URLs it guards are Neon-injected or the static Neon values. Hosts are compared lower-cased with trailing dots and `-pooler` stripped (a value of only dots counts as unset), and the refusal never echoes the variable's value. The error says: "Preview build stopped: the database is production or unverified. Redeploy this deployment; if it fails again, check PRODUCTION_DATABASE_HOST." **If a preview build fails on the guard, Redeploy it** (Vercel → Deployments → ⋯ → Redeploy); by then Neon has injected the branch variables. | The static Preview values exist and point at production, and the first build of a new branch can run before the injection. The guard turns risk 1 from silent into a failed build. A missing, malformed, or unknown-environment setup fails too, so nothing slips through as "local". Injection applies to the whole deployment and env vars are fixed at build time, so checking both URLs in the build proves the runtime pool is off production too (partner review turned this assumption into a check). |
+| Secrets gate             | `security.md` gains a "Secrets detection gate" section: GitHub secret scanning with push protection blocks a push that contains a detected secret (our equivalent of a pre-commit hook), plus its limits and the layers around it. Screenshot at `docs/claude/img/secret-scanning.png`, added by the owner.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | Issue criterion.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+
+### Environment variables
+
+"Secret" is Vercel's current name for what the dashboard used to call Sensitive (write-only
+after saving).
+
+| Variable                               | Local (`.env.local`)                         | CI (workflow `env`)       | Preview (Vercel)                                                                        | Production (Vercel)                                   | Type in Vercel                 |
+| -------------------------------------- | -------------------------------------------- | ------------------------- | --------------------------------------------------------------------------------------- | ----------------------------------------------------- | ------------------------------ |
+| `DATABASE_URL`                         | docker compose URL                           | throwaway service URL     | injected per deploy by Neon: pooled URL of `preview/<git-branch>`                       | Neon integration: pooled URL of the production branch | integration-managed, Sensitive |
+| `DATABASE_URL_UNPOOLED`                | unset (falls back to `DATABASE_URL`)         | unset                     | injected per deploy by Neon: direct URL of `preview/<git-branch>`                       | Neon integration: direct URL                          | integration-managed, Sensitive |
+| `TEST_DATABASE_URL`                    | docker test database                         | throwaway service URL     | not set                                                                                 | not set                                               | —                              |
+| `AUTH_SECRET`                          | own random value                             | throwaway string          | own random value (done)                                                                 | own random value, different from Preview (done)       | Secret                         |
+| `RESTAURANT_TIME_ZONE`                 | `America/Los_Angeles`                        | `America/Los_Angeles`     | `America/Los_Angeles` (done)                                                            | `America/Los_Angeles` (done)                          | Config                         |
+| `AUTH_TRUST_HOST`                      | `true`, only for `next start`                | not set                   | **not set** (`VERCEL=1` covers it)                                                      | **not set**                                           | —                              |
+| `AUTH_URL`                             | not set                                      | not set                   | **never set**                                                                           | **never set**                                         | —                              |
+| `PRODUCTION_DATABASE_HOST` (required)  | not set                                      | not set                   | production branch's direct host without `-pooler`, e.g. `ep-….neon.tech` (not a secret) | not set                                               | Config                         |
+| Staff seed variables (named in #15)    | only in the one-off shell that runs the seed | throwaway values in tests | not set                                                                                 | not set                                               | —                              |
+| `VERCEL`, `VERCEL_ENV`                 | —                                            | —                         | system (auto)                                                                           | system (auto)                                         | —                              |
+| `PG*`, `POSTGRES_*`, `NEON_PROJECT_ID` | —                                            | —                         | injected, unused                                                                        | injected, unused                                      | integration-managed, Sensitive |
+
+### Files
+
+- New: `vercel.json`, `scripts/migrate.test.ts` (unit, URL selection and logging),
+  `scripts/migrate.integration.test.ts` (two concurrent `migrate()` runs into a fresh schema).
+- Changed: `scripts/migrate.mjs` (exported `migrationTarget(env)` + advisory lock + host log),
+  `package.json` (`vercel-build`; `engines.node` `"24.x"` to match `.nvmrc` so Vercel doesn't
+  pick a newer major; no new dependencies), `package-lock.json` (only the root `engines` line), `src/lib/db/pool.ts` (+ `pool.test.ts`), `vitest.config.mts`
+  (unit and integration `include` also match `scripts/**`), `.env.example` (comments for
+  `DATABASE_URL_UNPOOLED`, `PRODUCTION_DATABASE_HOST`, and `AUTH_URL`), `docs/claude/security.md`,
+  `docs/claude/architecture.md` (AD-9 deployment), `CLAUDE.md`.
+- Not changed: `.github/workflows/ci.yml` (`npm run build` stays database-free), `next.config.ts`.
+
+### Commit sequence
+
+The criteria of #16 are mostly infrastructure. The code changes are still built test-first:
+
+1. `docs(explore)` and `docs(plan)` (this file).
+2. `test(db): [red] migrate targets the unpooled URL and fails closed on Vercel (#16)`: unit
+   tests for `migrationTarget(env)`. With `DATABASE_URL_UNPOOLED` set it is used. Without it,
+   `DATABASE_URL` is used. With `VERCEL=1` and no unpooled URL it throws. The logged line holds
+   the host and never the password. Guard cases, all with `VERCEL_ENV=preview`: throws when
+   `PRODUCTION_DATABASE_HOST` is unset or empty; throws when the target host equals it (also
+   when either side has `-pooler` or different case); passes for a different host. With
+   `VERCEL_ENV=production` the guard does not apply. Code review added: `VERCEL_ENV` unset or
+   `development` fails closed, `VERCEL_ENV` alone counts as Vercel, and a value that is not a
+   bare host name is refused without being echoed. Partner review added: the runtime
+   `DATABASE_URL` host is checked the same way, and a missing `DATABASE_URL` fails closed.
+3. `feat(db): [green] …`: implement in `scripts/migrate.mjs`.
+4. `test(db): [red] concurrent migrations apply each file once (#16)`: integration test that
+   creates a throwaway schema, runs two `migrate()` calls with `Promise.all` and
+   `options=-c search_path=<schema>`, asserts both resolve and every file appears once in
+   `schema_migrations`, then drops the schema. If the race does not fail reliably without the
+   lock, say so in the commit body instead of faking a red.
+5. `feat(db): [green] serialize migrations with an advisory lock (#16)`.
+6. `test(db): [red] …` and `feat(db): [green] …` for the pool: `idleTimeoutMillis` is 5000,
+   `max` is 5, and an `error` event is logged by message without the connection string or
+   password. (The `attachDatabasePool` part was built and then removed in code review B2:
+   `refactor(db): drop @vercel/functions and attachDatabasePool`.)
+7. `chore(deploy): migrate before build on Vercel (#16)`: `vercel.json`, `vercel-build`, and
+   `engines.node: "24.x"`.
+8. `docs(security): record secret scanning push protection as the secrets gate (#16)`.
+9. `docs(claude): describe deployment and the env var rule (#16)`: `CLAUDE.md`, AD-9,
+   `.env.example` comments.
+
+Run the self-check (`npm run lint && npm run format:check && npm run typecheck && npm test`, plus
+`npm run test:integration`, since this touches the database) before every commit.
+
+### Text to add
+
+**`CLAUDE.md`**, a new `## Deployment` section after "Validate your own work":
+
+```markdown
+## Deployment
+
+Vercel deploys a preview for every PR and production on every merge to `main`. The build runs
+`npm run vercel-build`, which migrates that environment's Neon database (production branch, or
+the PR's own `preview/<branch>` branch) through `DATABASE_URL_UNPOOLED`, then runs `next build`.
+A failed migration fails the deploy; a preview build that the preview guard stops is redeployed
+once. Migrations must stay backward compatible with the code already running (Instant Rollback
+does not undo them), and an applied migration is never edited: add a new one. A PR that adds an
+env var lists it in the PR body and in `.env.example`; the owner adds it in Vercel (Preview and
+Production) before merge.
+```
+
+**`docs/claude/security.md`**, a new section after "Secrets and environment files":
+
+```markdown
+## Secrets detection gate
+
+GitHub secret scanning with **push protection** is enabled on the repository. A push that
+contains a detected secret (provider tokens such as cloud, GitHub, or database-provider keys) is
+rejected before it reaches GitHub, which is our equivalent of a pre-commit secrets check and
+covers every contributor and tool, including Claude Code. Bypassing a block needs a stated
+reason and is visible to the owner.
+
+![Secret scanning and push protection enabled](img/secret-scanning.png)
+
+It only detects known patterns. A random `AUTH_SECRET` or a hand-built `postgres://` URL may not
+match, so the other layers still apply: `.env*` is git-ignored, Claude cannot read env files,
+real values live only in `.env.local` and Vercel, and CI uses throwaway values.
+
+## Preview databases
+
+Each preview deployment gets its own Neon branch, `preview/<git-branch>`, copied from the
+default (production) branch. Unmerged code therefore never reads or writes live data, but it
+can read a **copy** of production data as of the branch's creation, including guest emails and
+password hashes. We accept this at our scope (one restaurant, few real users); who can open a
+preview is set by Vercel Deployment Protection (decided in `docs/plans/16-deploy.md`). The
+migrate step refuses to run a preview build
+against the production host.
+```
+
+### Owner steps (minimal)
+
+Before this PR merges:
+
+1. **Vercel → Settings → Environment Variables:** confirm that "Automatically expose System
+   Environment Variables" is on (it is by default), and that `DATABASE_URL` and
+   `DATABASE_URL_UNPOOLED` are listed for Production. Do not add `AUTH_URL` or
+   `AUTH_TRUST_HOST`.
+2. **Add `PRODUCTION_DATABASE_HOST`** (required; every preview build fails without it): Vercel →
+   Settings → Environment Variables → Add, environment **Preview only**, type Config (not a
+   secret). The value is the production branch's direct host from the Neon console. That is the
+   part between `@` and `/` of the production direct connection string, without `-pooler`, for
+   example `ep-xxxx-yyyy.us-east-1.aws.neon.tech`.
+3. **Screenshot:** save the repository's Settings → Code security → Secret Protection page,
+   showing secret scanning and push protection on, as `docs/claude/img/secret-scanning.png`
+   and commit it on this branch (or send it to the writer to commit).
+4. **Previews and Vercel Authentication:** turn Vercel Authentication off for previews (review
+   decision 4).
+
+After each PR merges (owner chore, Neon Free plan branch limit): in the Neon console, delete
+that PR's `preview/<git-branch>` branch. Deleting a preview branch is also how a preview
+database is reset; the next deploy of that Git branch creates it again from production.
+
+Preview isolation proof, on this PR's preview deployment:
+
+1. The preview **build log** shows `migrating ep-AAA… (preview)`, and the next production build
+   log shows `migrating ep-BBB… (production)`, where `ep-AAA` ≠ `ep-BBB`.
+2. **Neon console → Branches** lists `preview/chore/16-deploy`.
+3. **Data check:** on the preview URL, register `preview-check-16@example.com`. In the Neon SQL
+   editor, run
+   `SELECT count(*) FROM users WHERE email = 'preview-check-16@example.com';`.
+   It returns `1` on `preview/chore/16-deploy` and `0` on the production branch.
+4. Add the two build-log lines and the two query results to the PR body as evidence.
+5. Evidence for criterion 4 in the PR body: the variable list per environment (names only),
+   plus "host setting: none needed (`VERCEL=1` makes Auth.js 0.41.3 trust the host); `AUTH_URL`
+   must stay unset, because it would pin every preview to one origin".
+
+After merge (production):
+
+1. The production database has no schema until then. Merging this PR triggers the first
+   production build that migrates. The build log shows `migrating ep-BBB… (production)` and
+   one `applied …` line for every file in `db/migrations/`. Confirm in the Neon SQL editor on the
+   production branch: `SELECT name, applied_at FROM schema_migrations ORDER BY name;`.
+
+After #15 merges (staff seed against production). The owner runs this, never Claude. Copy the
+production branch's **direct** connection string from the Neon console. The Vercel copy is
+Sensitive, so it can't be read back or pulled with `vercel env pull`. The script name and
+variable names are the ones #15 adds to `package.json` and `.env.example`; `db:seed-staff`,
+`STAFF_EMAIL`, and `STAFF_PASSWORD` below are placeholders until then:
+
+```bash
+read -rs PROD_DATABASE_URL   # paste the production direct URL; nothing is echoed
+read -r STAFF_EMAIL
+read -rs STAFF_PASSWORD      # at least 8 characters
+DATABASE_URL="$PROD_DATABASE_URL" STAFF_EMAIL="$STAFF_EMAIL" STAFF_PASSWORD="$STAFF_PASSWORD" \
+  npm run db:seed-staff
+unset PROD_DATABASE_URL STAFF_EMAIL STAFF_PASSWORD
+```
+
+Variables set on the command line win over `.env.local` (`--env-file-if-exists` does not
+override them), so this cannot touch the local database by mistake. Check in the Neon SQL editor:
+`SELECT email, role FROM users WHERE role = 'staff';` returns one row. Running it again changes
+nothing.
+
+After #14 and #15 are deployed to production (hand check on
+<https://tablequeue-ecru.vercel.app/>, phone-sized window for the guest and a second browser
+profile for staff):
+
+1. Register a new guest, sign in, join with party size 2. The page shows number 1 (or the next
+   number) and "0 parties ahead".
+2. In the other profile, sign in as staff and open the staff page. The entry is listed. Press
+   "Call next".
+3. Within 10 seconds the guest page shows "called" without a reload.
+4. Staff marks the entry seated. The guest page shows the outcome and the join form.
+5. Record the result (date, steps, pass/fail, screenshots) in the issue #16 thread, then close
+   #16.
+
+### Operational notes
+
+- **Instant Rollback** in Vercel switches back to an earlier build without rebuilding, so it
+  runs no migrations and undoes none. We have no down-migrations, so every migration must work
+  with the code of the previous production deployment (add columns or tables; drop or rename
+  only in a later PR, once no deployed code uses them).
+- **Never edit an applied migration.** `schema_migrations` records file names only, so an edited
+  file never re-runs. Fix forward with a new `NNN_*.sql`.
+- **Reset a preview database** by deleting its Neon branch; the next deploy recreates it.
+- **Neon Free branch limit:** delete `preview/*` branches after their PR merges (owner chore
+  above).
+
+### Delivery notes
+
+- The PR says `Part of #16`, not `Closes #16`. The staff seed and the hand check depend on #14
+  and #15 and close the issue later.
+- Push and open the PR only after reviewer B approves the plan and the code. Never merge.
+- `package-lock.json` in this worktree has an uncommitted change that this issue did not make
+  (`libc` fields removed, probably by another npm version). It is never committed.
+- PR body: the CI audit job fails only on the pre-existing dev-only `cross-spawn` advisory
+  (GHSA-ghv9-86vm-4v8m, through eslint), which #21 / PR #22 fixes. This PR adds no production
+  advisory (`npm audit --omit=dev`: 0 vulnerabilities). Criterion 7 stays unticked until the
+  owner's screenshot `docs/claude/img/secret-scanning.png` is committed.
+
+### Review decisions (round 1, reviewer B)
+
+1. **Preview guard:** mandatory and fail-closed (B1). See the Decisions table.
+2. **Static Preview `DATABASE_URL`:** static Preview values exist and point at production. They
+   can't be read back (Sensitive) or unscoped by hand, so the guard is the check.
+3. **Production data in previews:** accepted, recorded in `security.md` ("Preview databases").
+4. **Vercel Authentication on previews: off (owner's decision).** Previews are open to anyone
+   with the link (Vercel → Settings → Deployment Protection), so the partner can open them and
+   run the preview checks. Accepted trade-off: preview URLs are public (public repository, and
+   the Vercel bot posts them in PR comments); a preview holds a copy of production data plus
+   test data, but no page shows another guest's data; production is already public. The option
+   not taken was to keep it on, so that only the owner could open previews and post the
+   evidence. Recorded in `security.md` ("Preview databases").
+5. **Scope:** keep the advisory lock in #16. (`attachDatabasePool` was kept here, then dropped in
+   code review B2.)
+
+### Review decisions (code round 1, reviewer B)
+
+1. **B1 guard bypasses:** `VERCEL=1` with `VERCEL_ENV` unset (labelled "local") and a
+   `PRODUCTION_DATABASE_HOST` holding a full connection string both got past the guard. Fixed:
+   every non-production Vercel build is guarded, the variable must be a bare host name, and its
+   value is never echoed.
+2. **B2 `@vercel/functions`:** removed with `attachDatabasePool`. The pool keeps `max: 5`,
+   `idleTimeoutMillis: 5000` and the error listener.
+3. **Nits:** the security.md screenshot link stays and criterion 7 stays unticked until the
+   image is committed; the race test notes that its interpolated schema name is a generated
+   constant; the PR body explains the pre-existing audit failure.
+
+### Review decisions (code round 2, reviewer B)
+
+1. **Approved.** Every bypass probe fails closed; `npm audit --omit=dev` reports 0; the lockfile
+   differs from `main` only in `engines` (24.x).
+2. **Optional nit, fixed test-first:** a trailing dot in `PRODUCTION_DATABASE_HOST`
+   (`ep-prod….neon.tech.`, a fully qualified name for the same endpoint) let a preview pass
+   against production. `normalizeHost` now strips trailing dots on both sides, and a value made
+   only of dots counts as unset.
+
+### Review decisions (partner review of PR #24)
+
+1. **Approved**, with one non-blocking suggestion the owner asked to apply: the guard checked
+   only `DATABASE_URL_UNPOOLED`, while the runtime pool uses `DATABASE_URL`. Applied
+   test-first: every non-production Vercel build also compares `DATABASE_URL`'s host
+   (normalised the same way) with `PRODUCTION_DATABASE_HOST` and stops if either matches. A
+   missing `DATABASE_URL` fails closed with its own message ("DATABASE_URL is not set, so the
+   runtime database cannot be checked"), because the runtime database could not be verified;
+   production builds are unaffected. No value is echoed.
+2. **Reviewer B (approved, 20 env probes fail closed), optional items taken:** an unparsable
+   `DATABASE_URL` or `DATABASE_URL_UNPOOLED` is refused with a fresh `Error` ("<label> build
+   stopped: DATABASE_URL is not a valid URL"), so Node's `TypeError` and its `input` (the raw
+   URL with the password) never reach a log; built test-first. The guard row now lists what is
+   outside the threat model: hand-made URLs with a `?host=` override, %-encoded hosts, or a
+   scheme-less `user:pw@host`.
+
+### Preview evidence and the pg SSL warning
+
+1. **Preview isolation proven** on the redeployed `chore/16-deploy` preview (owner's screens):
+   the build log shows `migrating [REDACTED] (preview)` (Vercel redacts the host because it is
+   part of a Sensitive value) followed by `applied 001_users.sql` and
+   `applied 002_login_attempts.sql`, so the guard passed; Neon lists `preview/chore/16-deploy`
+   next to `main`; registering on the preview URL worked. Recorded in the PR body.
+2. **pg SSL warning:** the build log printed pg-connection-string's "SECURITY WARNING: The SSL
+   modes 'prefer', 'require', and 'verify-ca' are treated as aliases for 'verify-full'". Neon's
+   node-postgres guides recommend `sslmode=verify-full`, and the injected URLs can't be edited
+   (Sensitive, integration-managed), so `src/lib/db/ssl-mode.mjs` rewrites an aliased mode to
+   `verify-full` for both the migrate target and the app pool, built test-first. Code review
+   (approved) added two edge hardenings: only the query string is rewritten (a password that
+   contains `&sslmode=require&` is untouched), and keys match case-sensitively as in pg. TLS
+   behaviour is unchanged today (certificate and host name verified) and stays that way when
+   pg 9 gives `require` libpq's weaker meaning. A URL with `uselibpqcompat=true` is left alone.
