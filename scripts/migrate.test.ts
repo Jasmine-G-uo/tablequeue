@@ -1,3 +1,4 @@
+import { inspect } from "node:util";
 import { describe, expect, it } from "vitest";
 import { migrationTarget } from "./migrate.mjs";
 
@@ -288,5 +289,55 @@ describe("migrationTarget: the guard also checks the runtime pool's DATABASE_URL
       DATABASE_URL_UNPOOLED: PROD_DIRECT,
     });
     expect(target.url).toBe(PROD_DIRECT);
+  });
+});
+
+describe("migrationTarget: a URL that does not parse is refused without its value", () => {
+  const BROKEN = "postgresql://owner:s3cret-pw@ep prev 456.neon.tech/neondb";
+
+  function refusal(env: Record<string, string>): Error {
+    try {
+      migrationTarget(env);
+    } catch (error) {
+      return error as Error;
+    }
+    throw new Error("expected migrationTarget to throw");
+  }
+
+  it("names DATABASE_URL in a fresh error that carries no input or cause", () => {
+    const error = refusal({
+      VERCEL: "1",
+      VERCEL_ENV: "preview",
+      DATABASE_URL: BROKEN,
+      DATABASE_URL_UNPOOLED: PREVIEW_DIRECT,
+      PRODUCTION_DATABASE_HOST: PROD_HOST,
+    });
+    expect(error.message).toBe("Preview build stopped: DATABASE_URL is not a valid URL");
+    expect(error).not.toHaveProperty("input");
+    expect(error.cause).toBeUndefined();
+    expect(inspect(error)).not.toContain("s3cret-pw");
+  });
+
+  it("names the migrate target's variable the same way", () => {
+    const preview = refusal({
+      VERCEL: "1",
+      VERCEL_ENV: "preview",
+      DATABASE_URL: PREVIEW_POOLED,
+      DATABASE_URL_UNPOOLED: BROKEN,
+      PRODUCTION_DATABASE_HOST: PROD_HOST,
+    });
+    expect(preview.message).toBe("Preview build stopped: DATABASE_URL_UNPOOLED is not a valid URL");
+    const production = refusal({
+      VERCEL: "1",
+      VERCEL_ENV: "production",
+      DATABASE_URL_UNPOOLED: BROKEN,
+    });
+    expect(production.message).toBe("DATABASE_URL_UNPOOLED is not a valid URL");
+    const local = refusal({ DATABASE_URL: BROKEN });
+    expect(local.message).toBe("DATABASE_URL is not a valid URL");
+    for (const error of [preview, production, local]) {
+      expect(error).not.toHaveProperty("input");
+      expect(inspect(error)).not.toContain("s3cret-pw");
+    }
   });
 });
