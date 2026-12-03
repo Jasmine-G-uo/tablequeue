@@ -117,3 +117,188 @@ How #23 structures the guest side (the staff side mirrors it):
    on both.
 9. **#13 is in flight** and edits `CLAUDE.md`, `.claude/settings.json` and `docs/claude/security.md`;
    #15 should not touch those files. The PR opens only after #13 merges.
+
+## Plan
+
+### Before `/tdd-issue` (preconditions)
+
+1. Start the shared database: Docker Desktop running and the container on port 5433 up
+   (`docker compose up -d` from any clone; `docker ps --filter publish=5433` shows it).
+2. This worktree needs a `.env.local`: the human copies `.env.example` and fills it in (Claude
+   never reads it), or approves passing the public local `TEST_DATABASE_URL` from `.env.example`
+   inline to the integration runs.
+3. The self-check passes before the first commit of the cycle, including
+   `npm run test:integration`.
+4. No other worktree runs integration tests at the same time (shared `tablequeue_test`).
+
+### Decisions
+
+| Topic                                | Decision                                                                                                                                                                                                                                                                                                                                                                                                              | Why                                                                                                                                                                                                                                    |
+| ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Base branch                          | `main`, not stacked on #23                                                                                                                                                                                                                                                                                                                                                                                            | The issue says "branch from `main`" and "the staff side never waits on the guest side"                                                                                                                                                 |
+| Time-zone reader                     | Copy #23's `src/lib/queue-service/time-zone.ts`, its `time-zone.test.ts`, and its coverage line **byte for byte** in one `chore(queue-service)` commit before criterion 2, crediting #14                                                                                                                                                                                                                              | #14's plan says #15 must not write a second reader. Identical files merge cleanly whichever PR lands first; only the `vitest.config.mts` line may need a trivial hand merge                                                            |
+| Design tokens (plan §2.5)            | The staff UI uses the §2.5 semantic class names (`bg-surface`, `text-ink`, `text-ink-muted`, `bg-accent`, `text-on-accent`, `bg-pill`, `text-error`) and `data-surface="page"`; a `called` row uses `data-surface="called"`. Until #23 merges, Tailwind generates nothing for those names, so the page is plain black on white (readable, not styled)                                                                 | No restyle commit later and no edit to `globals.css` (which #23 rewrites). The tablet hand check runs after #23 is merged into this branch, which happens before the PR opens anyway (the PR waits on #13)                             |
+| Announcements                        | The staff view has its **own** single `role="status"` region (`aria-live="polite"`, `aria-atomic`) at a fixed position outside the list, holding the latest action's message ("Number 12 called.", "Number 12 seated.", "No parties are waiting.", a refused action's message). Not #23's `StatusAnnouncer`                                                                                                           | `StatusAnnouncer` speaks one fixed message when an entry turns `called`, a guest-side contract; staff need the outcome of their own action, including refusals. It is also not on `main`                                               |
+| Routes                               | Staff page `/staff` (`src/app/staff/`, the plan.md module table). Server actions `callNextAction`, `seatAction`, `skipAction` in `src/app/staff/actions.ts`; the client view routes each submit to one of them through one `useActionState`, so one region announces the latest result                                                                                                                                | Three separate server actions: the target status is never a client value; each action is guarded on its own                                                                                                                            |
+| Staff landing after sign-in          | New page `/start` (`src/app/start/page.tsx`, `Suspense` + `auth()` as in the guest pages): staff → `/staff`, guest → the guest page (`/account` on `main`, `/queue` after #23), no session → `/sign-in`. `signInAction` uses `redirectTo: "/start"`; `registerAction` keeps the guest page (a new account is always a guest). Tested under **Access (8)**, as #14 tested its sign-in route under its Access criterion | Today staff land on `/forbidden`. The redirect target is the only place that knows the role after sign-in (Auth.js `redirect` callback does not see the user). `redirect()` inside `Suspense` streams a client redirect (Next 16 docs) |
+| Sign out on the staff page           | A "Sign out" button using the existing `signOutAction`                                                                                                                                                                                                                                                                                                                                                                | A shared host-stand tablet needs it; no new behavior, and criterion 9 then covers its label                                                                                                                                            |
+| Entry id from the form               | Seat / skip validate the id as a UUID string; anything else, and an id that is not in this restaurant, is `not_found` (404) before any update                                                                                                                                                                                                                                                                         | A non-UUID reaching PostgreSQL is `22P02` (a 500); #9 assigned this lookup to #14/#15. Staff may act on any entry of the restaurant, so there is no owner check                                                                        |
+| Live refresh                         | None in #15: the list is fresh after every staff action (`refresh()`) and on reload                                                                                                                                                                                                                                                                                                                                   | No criterion asks for polling. Reusing #23's `StatusPoller` on the staff page is a candidate follow-up once #23 merges                                                                                                                 |
+| Keyboard test tool                   | **Needs approval:** add `@testing-library/user-event` `14.6.8` (the version #23 already added and reviewed) in a `chore(deps)` commit, installed with `npx npm@11.19.1 install -D`. Fallback without it: assert native `<button type="submit">` inside a `<form>`, focusable, no `tabindex > 0`                                                                                                                       | Tab / Enter / Space are only simulated faithfully by user-event; jsdom does not turn a key press into a click                                                                                                                          |
+| Seed: a guest already uses the email | **Proposed:** refuse (non-zero exit, "STAFF_EMAIL belongs to a guest account"), leave the guest row unchanged                                                                                                                                                                                                                                                                                                         | The criterion covers re-running for the staff account only. Silently promoting a self-registered guest to staff would be a privilege change nobody asked for                                                                           |
+| Seed: password rules                 | The same `validateRegistration` as guests: refused when missing, shorter than 8 characters, or longer than 72 bytes (bcrypt truncates beyond that); the email must be valid and is normalized                                                                                                                                                                                                                         | "Hashes the password like a guest password": one rule set, one hash function                                                                                                                                                           |
+
+### Call next (plan §2.3, AD-4)
+
+`callNextEntry(db: Database, { staffId, now, serviceDay })` in `src/lib/queue-service/staff.ts`,
+inside `withTransaction`:
+
+```sql
+SELECT <QUEUE_ENTRY_COLUMNS> FROM queue_entries
+ WHERE restaurant_id = $1 AND service_day = $2 AND status = 'waiting'
+ ORDER BY number
+ LIMIT 1
+   FOR UPDATE SKIP LOCKED
+```
+
+then the domain `callNext(rows, { role: "staff", userId: staffId }, now, serviceDay)` (zero rows →
+`queue_empty`; it also re-checks the role and the transition), then
+`compareAndSetStatus(tx, { id, from: "waiting", to: "called", now })`, then COMMIT. A second,
+concurrent call skips the locked row and takes the next `waiting` one, or finds none and returns
+`queue_empty`, so two presses never call the same entry. While the row lock is held, the
+compare-and-set cannot lose; its `conflict` passes through unchanged (no new branch). If a guest's
+cancel holds the lowest row's lock, call next takes the next one; if that cancel then rolls back,
+a lower number stays `waiting` behind a called one — acceptable and visible in the list.
+
+`staffQueue(db, { serviceDay })` = `activeQueue(await loadQueue(db, RESTAURANT_ID, serviceDay),
+serviceDay)` (the same domain function as the guest's parties-ahead, AD-1).
+
+`markEntry(db, { staffId, entryId: unknown, to: "seated" | "skipped", now, serviceDay })`: UUID
+check → `SELECT … WHERE id = $1 AND restaurant_id = $2` (none → `not_found`) → domain
+`transition(row, to, staffActor, now, serviceDay)` → `compareAndSetStatus(db, { from: row.status,
+… })` (a lost race → `conflict`).
+
+### Actions and pages
+
+- `actions.ts` (`"use server"`), each action: `restaurantTimeZone()` first, `requireStaff` second
+  (refused → `{ status, body: { code } }`, nothing else runs), staff id from the session,
+  `now = new Date()`, service day from `serviceDayFor`, the service call, then `refresh()` after
+  every service call; success returns `{ entry }` (the changed entry, for the announcement), an
+  error returns `toHttpError(error)`.
+- `page.tsx`: static shell + `Suspense`; the inner component calls `restaurantTimeZone()`,
+  `guardPage(requireStaff(...))`, `staffQueue`, and renders `StaffQueueView` with the entries, the
+  time zone, and the actions.
+- `staff-queue-view.tsx` (client, tablet-first): heading "Queue", "Call next" button, a table
+  with Number / Party size / Status / Joined (formatted in the restaurant's time zone, for example
+  "1:00 AM") / Actions (Seat and Skip on `called` rows only), the empty state "No parties
+  waiting." when there are no entries, the status region, and "Sign out".
+
+### Staff seed script
+
+- `scripts/seed-staff.mjs` (plain JavaScript like `migrate.mjs`), run as
+  `npm run db:seed-staff` = `node --env-file-if-exists=.env.local scripts/seed-staff.mjs`.
+- `staffSeedInput(env)`: pure; reads `STAFF_EMAIL` and `STAFF_PASSWORD`; throws an error naming
+  the variable when it is missing or empty, and `validateRegistration`'s rule as a message
+  ("STAFF_PASSWORD must be at least 8 characters …"); messages never contain the value.
+- `seedStaff(db, { email, password })`: `hashPassword` (imported from
+  `../src/lib/auth/password.ts` by file name; Node 24 strips the types) and
+  `INSERT INTO users (email, password_hash, role) VALUES ($1, $2, 'staff')
+ON CONFLICT ((lower(email))) DO UPDATE SET password_hash = EXCLUDED.password_hash
+WHERE users.role = 'staff' RETURNING id, (xmax = 0) AS created`. No row back → the email is a
+  guest's → throw. Returns `{ id, created }`.
+- CLI block: `DATABASE_URL` through `withExplicitSslMode`, prints only "staff account created" or
+  "staff account updated" (no email, no password), exit 1 with the message on error.
+- `.env.example`: `STAFF_EMAIL=staff@example.com` and an empty `STAFF_PASSWORD=` with a comment
+  (an empty value makes the script refuse, so a placeholder can never become a real password).
+  Locally only; on Vercel nothing reads them (no new Vercel variable).
+- Fallback if importing `.ts` from the script fails in CI or lint: inline the bcrypt call with
+  cost 12 and let the integration test pin `bcrypt.getRounds(staffHash) ===
+bcrypt.getRounds(await hashPassword(…))`, which the test checks either way.
+
+### Files
+
+| File                                                                     | New / changed | Purpose                                                |
+| ------------------------------------------------------------------------ | ------------- | ------------------------------------------------------ |
+| `scripts/seed-staff.mjs` + `seed-staff.test.ts` + `.integration.test.ts` | new           | Criterion 1                                            |
+| `package.json`, `.env.example`                                           | changed       | `db:seed-staff` script; staff variables (criterion 1)  |
+| `src/lib/queue-service/time-zone.ts` + `.test.ts`, `vitest.config.mts`   | new / changed | #23's reader, verbatim (chore)                         |
+| `src/lib/queue-service/staff.ts` + `staff.integration.test.ts`           | new           | `staffQueue`, `callNextEntry`, `markEntry`             |
+| `src/app/staff/page.tsx` + `page.test.tsx`                               | new           | Staff page, guarded                                    |
+| `src/app/staff/actions.ts` + `actions.test.ts`                           | new           | Call next, seat, skip                                  |
+| `src/app/staff/staff-queue-view.tsx` + `.test.tsx`                       | new           | List, empty state, buttons, status region              |
+| `src/app/start/page.tsx` + `page.test.tsx`                               | new           | Role-based landing                                     |
+| `src/app/(auth)/actions.ts` + `actions.test.ts`                          | changed       | `signInAction` → `/start`                              |
+| `package.json`, `package-lock.json`                                      | changed       | `@testing-library/user-event` 14.6.8, only if approved |
+
+No migration, no new `src/lib` unit-tested module besides the copied reader (`staff.ts` is
+integration-only, like `entries.ts`, so it gets no threshold line). Integration helpers
+(`insertEntry`, `insertGuest`) stay local to `staff.integration.test.ts`, so `test/db.ts`, which
+#23 rewrites, is not touched.
+
+### Acceptance criteria → tests
+
+Todos go in the first file named for each criterion. Unit tests that depend on the zone stub
+`RESTAURANT_TIME_ZONE=Asia/Tokyo` and fake `now = 2026-11-20T16:00:00Z` (service day
+`2026-11-21`), and run once more with `TZ=UTC` before their green commit.
+
+| #   | Criterion      | Test file(s) (project)                                                                                                                      | Test idea                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | Expected red                                                                                                                                                                                                                      |
+| --- | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | Staff seed     | `scripts/seed-staff.test.ts` (unit); `scripts/seed-staff.integration.test.ts`                                                               | Unit: missing / empty `STAFF_EMAIL`, missing `STAFF_PASSWORD`, a 7-character password, a 73-byte password are refused with a message naming the variable and not containing the value; 8 characters pass and the email comes back normalized; `.env.example` has `STAFF_EMAIL=` and `STAFF_PASSWORD=` lines. Integration: first run creates one `staff` row; `verifyPassword` accepts the hash and its bcrypt rounds equal `hashPassword`'s; `authenticate` signs the staff in with role `staff`; a re-run with a new password keeps one row and the same id, the new password works and the old does not; a guest's email is refused and the guest row is unchanged | `Failed to resolve import "./seed-staff.mjs"` (unit and integration); `.env.example` has no staff lines                                                                                                                           |
+| 2   | Queue list     | `src/lib/queue-service/staff.integration.test.ts`; `src/app/staff/staff-queue-view.test.tsx` (jsdom); `src/app/staff/page.test.tsx` (jsdom) | Service: today's entries inserted out of number order with every status, plus yesterday's `waiting` and `called` → only today's `waiting`/`called`, by number. View: each row shows number, party size, status ("Waiting" / "Called"), and the time joined in the given zone (`16:00Z` in Tokyo → "1:00 AM"). Page: the view gets `staffQueue`'s entries for `2026-11-21` and `timeZone: "Asia/Tokyo"`                                                                                                                                                                                                                                                               | `Failed to resolve import "./staff"`, `"./staff-queue-view"`, `"./page"`                                                                                                                                                          |
+| 3   | Empty queue    | `staff-queue-view.test.tsx`                                                                                                                 | `entries: []` → "No parties waiting." and no table rows                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | Criterion 2's view renders an empty table and no empty-state text                                                                                                                                                                 |
+| 4   | Call next      | `staff.integration.test.ts`; `src/app/staff/actions.test.ts`; `staff-queue-view.test.tsx`                                                   | Service: today `seated` #1, `called` #2, `waiting` #4 and #3 (inserted in that order), and yesterday's `waiting` #1 → #3 becomes `called` with `statusChangedAt = now`, others unchanged; no waiting → `queue_empty`, every row unchanged. Action: the session's id, `now`, and `2026-11-21` reach `callNextEntry`; ok → `{ entry }`; `queue_empty` → `{ status: 409, body: { code: "queue_empty" } }`; `refresh` called both times. View: a "Call next" submit button calls the action                                                                                                                                                                              | `callNextEntry is not a function`; `Failed to resolve import "./actions"`; no "Call next" button                                                                                                                                  |
+| 5   | Call next race | `staff.integration.test.ts` (`--repeats=9` for the `Promise.all` cases)                                                                     | (a) Two `waiting`, `Promise.all` of two calls → both ok, different ids, both rows `called`. (b) One `waiting` → one ok, one `queue_empty`. (c) Forced: a blocker connection holds `SELECT … FOR UPDATE` on the lowest waiting row; a call resolves within 2 s with the next one. (d) Forced: the only waiting row is locked; a call resolves within 2 s with `queue_empty`. The blocker rolls back in `finally`, and a pending call is awaited                                                                                                                                                                                                                       | Criterion 4's minimal green (no transaction, no lock: `loadQueue` + domain `callNext` + compare-and-set) blocks on the locked row, so (c) and (d) time out; (a)/(b) give `conflict`                                               |
+| 6   | Seat / skip    | `staff.integration.test.ts`; `actions.test.ts`; `staff-queue-view.test.tsx`                                                                 | Service: a `called` entry → `seated` (and another → `skipped`), `statusChangedAt = now`, gone from `staffQueue`; `"not-a-uuid"` and an unknown UUID → `not_found`, no `22P02`. Actions: the form's `entryId` and the session's id reach `markEntry` with `to: "seated"` / `"skipped"`; `refresh` called. View: `called` rows have Seat and Skip submit buttons carrying the entry id; `waiting` rows have none                                                                                                                                                                                                                                                       | `markEntry is not a function`; `seatAction` / `skipAction` not exported; no Seat / Skip buttons                                                                                                                                   |
+| 7   | Not called     | `staff.integration.test.ts`                                                                                                                 | Seat and skip on `waiting`, `seated`, `skipped`, `cancelled`, and yesterday's `called` → `invalid_transition` with `from` / `to`; each row unchanged                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | Criterion 6's minimal green (lookup + compare-and-set from `called`, no domain `transition`) returns `conflict` for `waiting`, and **seats** yesterday's `called` entry                                                           |
+| 8   | Access         | `actions.test.ts`; `page.test.tsx`; `src/app/start/page.test.tsx` (jsdom); `src/app/(auth)/actions.test.ts`                                 | All three actions: no session → `{ status: 401, body: { code: "unauthenticated" } }`, a guest → 403 `forbidden`; the service and `refresh` are never called. Page: no session → `redirect("/sign-in")`, a guest → `redirect("/forbidden")`, `staffQueue` never called. Landing: `/start` sends staff to `/staff`, a guest to the guest page, no session to `/sign-in`; `signInAction` uses `redirectTo: "/start"`                                                                                                                                                                                                                                                    | Criteria 4 and 6's actions read the id from the session without `requireStaff` (no session reaches the service, a guest gets ok); the page has no guard; `Failed to resolve import "../start/page"`; `redirectTo` is `"/account"` |
+| 9   | Labels         | `staff-queue-view.test.tsx` (user-event)                                                                                                    | Every control found by its accessible name, unique per row ("Seat number 12", "Skip number 12"), "Call next", "Sign out"; the table has a caption or label and column headers. Keyboard: Tab reaches "Call next", Enter submits it; Tab reaches a row's Seat, Space submits it; no `tabindex > 0`. Announcement: after a call-next result the one `role="status"` region (same node) reads "Number 12 called."; seat / skip / `queue_empty` / a refused action each update it                                                                                                                                                                                        | Row buttons are named "Seat" / "Skip" (criterion 6's minimal green); no `role="status"` region                                                                                                                                    |
+
+### Expected first-run passes
+
+- **Criterion 9, keyboard test only** (the other criterion 9 tests fail first): criteria 4 and 6
+  build native submit buttons inside forms, which are keyboard-usable already. Mutants, each must
+  fail: (1) "Call next" as `<div role="button" onClick>` (Tab skips it); (2) the Seat button as
+  `type="button"` with no handler (Space does nothing); (3) `tabIndex={-1}` on Skip. It gets its
+  own commit, `test(staff-ui): pin keyboard use of the staff controls, passes on first run (#15)`,
+  right before criterion 9's red commit (which then holds only failing tests).
+
+No other first-run pass is expected; one that happens is a stop.
+
+### Defensive branches accepted without a test
+
+- `callNextEntry`'s compare-and-set `conflict` while holding the row lock: unreachable; it is
+  `compareAndSetStatus`'s existing branch, passed through.
+- `seed-staff.mjs`'s CLI block (`process.exit(1)`), like `migrate.mjs`'s.
+
+### TDD order and commits
+
+1. `test(staff-ui): add test descriptions from issue (#15)`.
+2. `chore(deps)`: user-event, only if approved.
+3. Criterion 1 (scope `db`): red, green.
+4. `chore(queue-service): bring #14's restaurantTimeZone reader verbatim (#15)`.
+5. Criteria 2–9 (scope `queue-service` for service-only, `staff-ui` otherwise; `auth` for the
+   landing), each red → green (→ refactor).
+6. `docs(plan): record TDD commits (#15)` with the criteria → SHA table.
+
+Self-check before every commit: `npm run lint && npm run format:check && npm run typecheck &&
+npm test && npm run test:integration`. Stop before push and PR.
+
+### Merging with #23
+
+Whichever lands second merges `main` and expects: `(auth)/actions.ts` and its test (sign-in →
+`/start`, register → `/queue`), `/start`'s guest target (`/account` → `/queue`), `package.json` /
+`package-lock.json` if user-event was added (take `main`'s, then `npx npm@11.19.1 install`), and
+possibly the `vitest.config.mts` threshold block. `time-zone.ts` and its test are identical and
+merge cleanly. After the merge: the tablet hand check with the real tokens, then the PR (once
+#13 has merged), then `security-reviewer` (from #13) with its result posted as a PR comment.
+
+### Risks
+
+| Risk                                                                       | Mitigation                                                                                                    |
+| -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| Race tests pass without real overlap                                       | Forced-overlap cases (5c, 5d) with a held row lock and a 2 s bound; `--repeats=9` for the `Promise.all` cases |
+| Another worktree truncates `tablequeue_test` mid-run                       | One worktree at a time; a flake is reported, never worked around by weakening a test                          |
+| Importing a `.ts` file from `seed-staff.mjs` fails in CI (Node 24) or lint | Fallback above; the rounds check pins "like a guest password" either way                                      |
+| The page looks unstyled until #23 merges                                   | Expected (token names only); hand check after the merge                                                       |
+| A guest page link for staff, or staff stuck on `/forbidden`                | `/start` landing, tested under criterion 8                                                                    |
+| Scope creep (polling, staff cancel, ETAs)                                  | Not in #15; polling noted as a follow-up                                                                      |
