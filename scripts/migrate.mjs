@@ -6,6 +6,7 @@ import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import pg from "pg";
+import { withExplicitSslMode } from "../src/lib/db/ssl-mode.mjs";
 
 const migrationsDir = fileURLToPath(new URL("../db/migrations/", import.meta.url));
 
@@ -70,7 +71,7 @@ export function migrationTarget(env) {
     }
   }
 
-  return { url, description: `migrating ${host} (${environment})` };
+  return { url: withExplicitSslMode(url), description: `migrating ${host} (${environment})` };
 }
 
 export async function migrate(connectionString, { log = console.log } = {}) {
