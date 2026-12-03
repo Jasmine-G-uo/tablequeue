@@ -2,7 +2,7 @@
 
 - Status: v5 (Sprint 2) — v2 revised after [independent review](reviews/plan-review.md); v3 settles the queue-domain interface (#3); v4 records the queue-service errors and HTTP mapping (#9); v5 records the guest join and cancel rules and the design tokens (#14)
 - Spec: [PRD.md](PRD.md)
-- Last updated: 2026-12-01
+- Last updated: 2026-12-02
 
 ## 1. Approach
 
@@ -111,8 +111,12 @@ transition(entry: QueueEntry, to: QueueStatus, actor: Actor, now: Date, serviceD
 ON CONFLICT (restaurant_id, service_day) DO UPDATE SET last_number = queue_counters.last_number + 1
 RETURNING last_number`, so the first join of a day is serialized too. A unique index on
   `(restaurant_id, service_day, number)` is the backstop.
-- **One active entry:** a partial unique index on `(restaurant_id, guest_id, service_day)
-WHERE status IN ('waiting','called')`. A violation (`23505`) maps to `already_in_queue`, never a 500.
+- **One active entry:** a partial unique index `queue_entries_one_active_per_guest` on
+  `(restaurant_id, guest_id, service_day) WHERE status IN ('waiting','called')`. A `23505` is
+  mapped by constraint name: only a violation of this index means `already_in_queue` (never a
+  500). The number backstop `queue_entries_number_key` also raises `23505`; a clash there means
+  the counter row is out of step with the entries, a bug rather than a guest error, so it is
+  rethrown and surfaces as a server error, never as `already_in_queue`.
 - **Every transition** (call, seat, skip, cancel) is a compare-and-set:
   `UPDATE … SET status = $to WHERE id = $id AND status = $from RETURNING *`. Zero rows → `conflict`.
 - **Call next:** `SELECT … WHERE status = 'waiting' AND service_day = $today ORDER BY number
@@ -138,9 +142,10 @@ LIMIT 1 FOR UPDATE SKIP LOCKED`, then the compare-and-set above, in one transact
   the guest's own entries of the day, then the counter upsert above, then the insert. A `23505`
   on `queue_entries_one_active_per_guest` is caught **outside** the transaction (inside it, any
   query would fail with `25P02`); the guest's active entry is reloaded and returned as
-  `already_in_queue`, or `conflict` if it has already left `waiting`/`called`. Any other error
-  is rethrown. The form's party size is converted once at the boundary (1–2 digits → number,
-  anything else unchanged) and `validatePartySize` decides.
+  `already_in_queue`, or `conflict` if it has already left `waiting`/`called`. Any other error,
+  including a `23505` on `queue_entries_number_key`, is rethrown. The form's party size is
+  converted once at the boundary (1–2 digits → number, anything else unchanged) and
+  `validatePartySize` decides.
 - **Cancel** (#14): the entry is looked up by id **and** `guest_id = session` (a malformed or
   foreign id is `not_found`). The form also sends `expectedStatus`, the status the guest was
   shown: if it is a valid status and differs from the row, the result is `conflict`; then the
@@ -233,7 +238,8 @@ The owner-approved guest design (#14) defines tokens that the staff page (#15) r
 - **v4 (#9):** §2.3 records the queue-service `ServiceError` / `ServiceResult`, where
   `compareAndSetStatus`, `loadQueue`, `QUEUE_ENTRY_COLUMNS`, `RESTAURANT_ID`, and `serviceDayFor`
   live, and the error → HTTP mapping, including 409 for `already_in_queue` and `queue_empty`,
-  which PRD §6.2 does not list.
+  which PRD §6.2 does not list. A `23505` maps to `already_in_queue` only for
+  `queue_entries_one_active_per_guest`; a `queue_entries_number_key` clash is a server error.
 - **v3 (#3):** §2.2 updated to the interface settled test-first: snake_case error codes matching
   the PRD, `callNext` instead of `selectNextToCall`, `not_found` / `forbidden` instead of
   `NOT_OWNER` / `FORBIDDEN_ROLE`, check order for `transition`, `serviceDayFor` moved to
