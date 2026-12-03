@@ -339,7 +339,7 @@ Verification, as planned:
 | 6   | `/` menu                                  | One `/tdd-issue`, v2's description and hint (screenshots 05, 06)                                               |
 | 7   | Privacy scan                              | Clean: no home paths or personal names; repository-slug links kept, as in `docs/hw4`                           |
 | 8   | Relative links and anchors                | 0 broken (scripted), across the CHANGELOG, this plan, `CLAUDE.md`, and `docs/hw5`                              |
-| 9   | Retrospective length                      | 989 words (after the first-person edit; 971 before)                                                            |
+| 9   | Retrospective length                      | 992 words (after the first-person edit; 971 before)                                                            |
 
 Differences from the plan:
 

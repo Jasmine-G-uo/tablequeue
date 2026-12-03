@@ -4,10 +4,10 @@
 
 I gave TableQueue a project skill, `/tdd-issue <n> [k]`, that carries one GitHub issue from its
 acceptance criteria to local red → green (→ refactor) commits, and a read-only PostgreSQL MCP
-server (`tablequeue-db`, DBHub) connected to the local Docker database. I wrote v1, used it
-headless on two real issues (#9, the queue schema, all nine criteria; #14, the guest queue,
-criteria 1–7), recorded 30 and 20 findings, and wrote v2 from them in a separate worktree while
-#14 was being built ([07](screenshots/07-git-worktree-list.png),
+server (`tablequeue-db`, DBHub) connected to the local Docker database. I built v1 with Claude
+Code, used it headless on two real issues (#9, the queue schema, all nine criteria; #14, the guest
+queue, criteria 1–7), recorded 30 and 20 findings, and wrote v2 from them in a separate worktree
+while #14 was being built ([07](screenshots/07-git-worktree-list.png),
 [09](screenshots/09-git-worktree-list-later.png)). Claude Code agents drafted and reviewed the
 files under my direction; I set the scope and approved every committed record, and my project
 partner reviewed the PRs.

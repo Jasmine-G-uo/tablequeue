@@ -1,6 +1,6 @@
 # HW5: custom skill and MCP integration
 
-Individual HW5 submission: a custom /tdd-issue skill (v1 -> v2) and a read-only PostgreSQL MCP
+Individual HW5 submission: a custom `/tdd-issue` skill (v1 → v2) and a read-only PostgreSQL MCP
 server, used on real tasks in this project.
 
 I did HW5 on the P3 project **TableQueue** under issue #12. It adds a project skill,
