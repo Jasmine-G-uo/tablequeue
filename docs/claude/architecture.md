@@ -68,7 +68,8 @@ from `CLAUDE.md` instead of fighting the regeneration.
 listener; no `@vercel/functions`, which would bring `execa` / `cross-spawn` into every function.
 Each preview deployment gets a `preview/<git-branch>` Neon branch. Every Vercel build except
 production refuses to migrate unless `PRODUCTION_DATABASE_HOST` is a bare host name that differs
-from the target host. Auth.js trusts the host through
+from both the migrate target host and the runtime `DATABASE_URL` host (a missing `DATABASE_URL`
+fails closed). Auth.js trusts the host through
 `VERCEL=1`, and `AUTH_URL` stays unset. Details: `docs/plans/16-deploy.md`.
 **Why:** the schema must never lag the code that is served, and unmerged code must never touch
 live data. Static Preview URLs point at production until Neon injects the branch's URL, so the

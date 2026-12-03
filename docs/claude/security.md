@@ -64,7 +64,8 @@ password hashes. We accept this at our scope (one restaurant, few real users).
 
 - The migrate step refuses to run any Vercel build except production (preview, development, or
   an unknown environment) unless `PRODUCTION_DATABASE_HOST` is a bare host name that differs
-  from the target host. A preview that has not yet received its own branch's URL therefore fails
+  from both the migrate target host and the runtime pool's `DATABASE_URL` host (a missing
+  `DATABASE_URL` fails closed). A preview that has not yet received its own branch's URL therefore fails
   instead of migrating production; redeploy it once Neon has injected the branch. The variable
   holds a host only, never a connection string or password, and errors never echo it.
 - The owner deletes a PR's `preview/<git-branch>` branch in Neon after the PR merges. This keeps
