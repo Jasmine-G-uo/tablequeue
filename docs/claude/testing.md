@@ -9,6 +9,12 @@ Every behavior change is built red → green → refactor:
    `test(<scope>): add test descriptions from issue (#n)`.
 2. **Red.** Turn one todo into a real test, run it, and confirm it fails for the expected reason.
    Commit `test(<scope>): [red] <behavior> (#n)` with the failing output in the commit body.
+   If the plan predicted that the test passes on its first run (an earlier criterion's code
+   already covers it), show it is not empty instead: break the code in the working tree only,
+   once for each mutant the plan lists, and confirm the test fails each time. Then restore the
+   code and commit the test alone as
+   `test(<scope>): pin <behavior>, passes on first run (#n)`, with each mutant and its failure in
+   the body. A first-run pass the plan did not predict is a stop.
 3. **Green.** Write the minimum code that passes. Commit `feat(<scope>): [green] <behavior> (#n)`.
 4. **Refactor** while green, when there is something worth improving:
    `refactor(<scope>): <what> (#n)`.

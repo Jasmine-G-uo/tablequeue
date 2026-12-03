@@ -54,6 +54,14 @@ export default defineConfig({
           branches: 90,
           statements: 90,
         },
+        // Queue service (#9): the unit-tested files. entries.ts runs against PostgreSQL in the
+        // integration project, which is not counted yet (#17).
+        "src/lib/queue-service/{service-day,http}.ts": {
+          lines: 90,
+          functions: 90,
+          branches: 90,
+          statements: 90,
+        },
       },
     },
   },
