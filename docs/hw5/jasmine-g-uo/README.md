@@ -1,10 +1,16 @@
 # HW5: custom skill and MCP integration
 
-HW5 was done on the P3 project **TableQueue** under issue #12. It adds a project skill,
+Individual HW5 submission: a custom /tdd-issue skill (v1 -> v2) and a read-only PostgreSQL MCP
+server, used on real tasks in this project.
+
+I did HW5 on the P3 project **TableQueue** under issue #12. It adds a project skill,
 `/tdd-issue`, which takes a GitHub issue from its acceptance criteria to local red → green
-(→ refactor) commits. The skill was written as v1, used on two real issues, revised to v2 from what
-those runs showed, and then used as v2 on a third run. HW5 also adds a read-only PostgreSQL MCP
+(→ refactor) commits. I wrote the skill as v1, used it on two real issues, revised it to v2 from
+what those runs showed, and then used v2 on a third run. HW5 also adds a read-only PostgreSQL MCP
 server, `tablequeue-db`, which the skill uses to check the database schema during TDD.
+
+Claude Code agents drafted and reviewed these files under my direction; I set the scope and
+approved every committed record, and my project partner reviewed the PRs.
 
 | Read this                                                                                                  | For                                                                                                                                                                                            |
 | ---------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
