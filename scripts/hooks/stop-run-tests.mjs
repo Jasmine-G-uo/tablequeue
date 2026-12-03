@@ -73,11 +73,14 @@ export function lastCommitSubject() {
  * @returns {Promise<number>} the exit code (always 0: the decision is in the JSON)
  */
 export async function main({ stdin, runTests, lastCommitSubject, stdout }) {
+  let input;
   try {
-    JSON.parse(stdin);
+    input = JSON.parse(stdin);
   } catch {
     return 0;
   }
+  // A Stop hook already sent Claude back once this turn: let it stop, so the hook cannot loop.
+  if (input?.stop_hook_active === true) return 0;
   const decision = decideStop({ tests: runTests(), lastCommitSubject: lastCommitSubject() });
   if (decision) stdout(JSON.stringify(decision));
   return 0;
