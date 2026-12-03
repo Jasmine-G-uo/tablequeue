@@ -27,6 +27,18 @@ function normalizeHost(host) {
     .replace(/-pooler(?=\.|$)/, "");
 }
 
+/**
+ * Host of a database URL. A URL that does not parse is refused with a fresh Error naming only the
+ * variable: Node's "Invalid URL" keeps the raw string (password included) in error.input.
+ */
+function hostOf(url, name, prefix) {
+  try {
+    return new URL(url).hostname;
+  } catch {
+    throw new Error(`${prefix}${name} is not a valid URL`);
+  }
+}
+
 // A bare host name: letters, digits, dots and hyphens. Rejects URLs, ports, paths and credentials.
 const BARE_HOST = /^[a-z0-9.-]+$/i;
 
@@ -50,11 +62,17 @@ export function migrationTarget(env) {
         : "DATABASE_URL is not set (see .env.example)",
     );
   }
-  const host = new URL(url).hostname;
   const environment = env.VERCEL_ENV || (onVercel ? "unknown" : "local");
+  const guarded = onVercel && environment !== "production";
+  const label = environment === "preview" ? "Preview" : `Non-production (${environment})`;
+  const prefix = guarded ? `${label} build stopped: ` : "";
+  const host = hostOf(
+    url,
+    env.DATABASE_URL_UNPOOLED ? "DATABASE_URL_UNPOOLED" : "DATABASE_URL",
+    prefix,
+  );
 
-  if (onVercel && environment !== "production") {
-    const label = environment === "preview" ? "Preview" : `Non-production (${environment})`;
+  if (guarded) {
     const productionHost = env.PRODUCTION_DATABASE_HOST?.trim() ?? "";
     if (productionHost && !BARE_HOST.test(productionHost)) {
       throw new Error(
@@ -69,7 +87,7 @@ export function migrationTarget(env) {
           "checked. Is the Neon integration connected for this environment?",
       );
     }
-    const runtimeHost = new URL(env.DATABASE_URL).hostname;
+    const runtimeHost = hostOf(env.DATABASE_URL, "DATABASE_URL", prefix);
     // A value made only of dots normalizes to "" and counts as unset.
     const production = normalizeHost(productionHost);
     if (
