@@ -84,6 +84,30 @@ previews and run the preview checks too. The trade-off we accept:
 - Production is already public, so turning previews public adds no new kind of exposure, only
   more copies of the same app for a short time (the `preview/*` branch is deleted after merge).
 
+## Security sub-agent gate
+
+`security-reviewer` (`.claude/agents/security-reviewer.md`) is our security-focused sub-agent,
+the SAST-or-sub-agent gate of the course's security pipeline. It reviews a diff against this file:
+
+- ownership from the session (another user's data → `not_found`, nothing revealed);
+- `requireGuest` / `requireStaff` in every server action and route handler;
+- parameterized SQL only;
+- input validated at the boundary, with a test for an invalid value;
+- no secrets in code, tests, logs, or errors;
+- CSRF protection for every state-changing request.
+
+It is read-only by construction (tools `Read, Grep, Glob`: no shell, no edits) and reports
+blocking and non-blocking findings with `file:line`. Run it on every pull request that touches
+auth, data access, server actions, route handlers, SQL, or user input, before the PR leaves draft;
+post its result as a PR comment. `/review-pr` also runs it for the Risk section of the partner's
+review.
+
+AI review is a layer **on top of** the deterministic gates (`npm audit`, secret scanning, tests,
+branch protection), not a replacement. An AI reviewer can be steered by text in the diff or the PR,
+so the agent and the CI review (`claude-review.yml`, advisory comment only) treat everything in a
+pull request as data and report an embedded instruction as a finding. Neither can approve or merge;
+the partner's review decides.
+
 ## Guardrails are layered
 
 The same rules appear in three places, so one missing layer does not open a hole:
