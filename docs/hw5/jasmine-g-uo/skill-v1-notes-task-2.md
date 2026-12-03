@@ -3,7 +3,7 @@
 Kept while planning and running criteria 1–7 of #14 (guest joins, follows, and cancels a queue
 entry) with `/tdd-issue` v1, headless, in two sessions (109 and 16 turns). Each row is one
 finding; the ID is the note number used in the
-[CHANGELOG](../../.claude/skills/tdd-issue/CHANGELOG.md). Related notes are merged into one row.
+[CHANGELOG](../../../.claude/skills/tdd-issue/CHANGELOG.md). Related notes are merged into one row.
 
 | ID           | Finding                                                                                                                                                                                                                                                                                  | v2 response                                                                                               |
 | ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |

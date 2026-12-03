@@ -2,7 +2,7 @@
 
 Kept while planning and running #9 (queue schema, service day, and shared queue helpers) with
 `/tdd-issue` v1, headless, in two sessions (60 and 86 turns). Each row is one finding; the ID is
-the note number used in the [CHANGELOG](../../.claude/skills/tdd-issue/CHANGELOG.md). Related
+the note number used in the [CHANGELOG](../../../.claude/skills/tdd-issue/CHANGELOG.md). Related
 notes are merged into one row.
 
 | ID        | Finding                                                                                                                                                                                                                                                                                                 | v2 response                                                                                       |

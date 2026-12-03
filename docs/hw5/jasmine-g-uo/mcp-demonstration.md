@@ -3,13 +3,13 @@
 The project connects Claude Code to its PostgreSQL database through a read-only MCP server and
 uses it inside the TDD loop to check that a migration produced the schema the plan specifies.
 
-- **Configuration:** [`.mcp.json`](../../.mcp.json) registers `tablequeue-db`, DBHub
-  `@bytebase/dbhub@2.1.0`, read-only through [`db/dbhub.toml`](../../db/dbhub.toml), connected to
+- **Configuration:** [`.mcp.json`](../../../.mcp.json) registers `tablequeue-db`, DBHub
+  `@bytebase/dbhub@2.1.0`, read-only through [`db/dbhub.toml`](../../../db/dbhub.toml), connected to
   the local Docker database by default (`${MCP_DATABASE_URL:-postgres://tablequeue:tablequeue@localhost:5433/tablequeue}`).
-- **Setup docs:** [docs/claude/mcp.md](../claude/mcp.md) (the `claude mcp add --scope project …`
+- **Setup docs:** [docs/claude/mcp.md](../../claude/mcp.md) (the `claude mcp add --scope project …`
   command, starting the database, the optional variable, checking with `/mcp`, troubleshooting).
 - **Why DBHub:** the reference PostgreSQL server is archived; the comparison is in
-  [docs/plans/12-tdd-skill.md](../plans/12-tdd-skill.md#postgresql-mcp-servers-checked).
+  [docs/plans/12-tdd-skill.md](../../plans/12-tdd-skill.md#postgresql-mcp-servers-checked).
 
 ## The server in Claude Code
 

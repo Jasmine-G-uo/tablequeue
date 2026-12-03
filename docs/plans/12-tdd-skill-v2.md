@@ -334,7 +334,7 @@ Verification, as planned:
 | 1   | Self-check before every commit            | Pass: lint, format check, typecheck, 201 unit tests. No code changed, so integration tests were not run        |
 | 2   | `v1.md` against PR #18's head             | Identical to `SKILL.md` at `dca99e3`, still #18's head                                                         |
 | 3   | Every adopted row appears in v2           | Checked by the reviewer against `SKILL.md`, `first-run-pass.md`, and `database.md`                             |
-| 4   | Comprehension questions                   | 7 of 7 match v2 ([v2-checks.md](../hw5/v2-checks.md))                                                          |
+| 4   | Comprehension questions                   | 7 of 7 match v2 ([v2-checks.md](../hw5/jasmine-g-uo/v2-checks.md))                                             |
 | 5   | No-argument run and argument substitution | Asks for the issue number and changes nothing; `$ARGUMENTS` / `$0` / `$1` behave as recorded in `v2-checks.md` |
 | 6   | `/` menu                                  | One `/tdd-issue`, v2's description and hint (screenshots 05, 06)                                               |
 | 7   | Privacy scan                              | Clean: no home paths or personal names; repository-slug links kept, as in `docs/hw4`                           |
@@ -350,4 +350,8 @@ Differences from the plan:
 - `CLAUDE.md` and `testing.md` gained a line each (v2's arguments, the pin form), which the plan had
   not listed.
 - v2's first real run covered #14 criteria 8–16 (pull request #23), not 8–11, and is recorded in
-  [task-3-v2-session.md](../hw5/task-3-v2-session.md).
+  [task-3-v2-session.md](../hw5/jasmine-g-uo/task-3-v2-session.md).
+- HW5 was confirmed as an individual assignment, so the records moved from `docs/hw5/` to
+  `docs/hw5/jasmine-g-uo/` (with `git mv`), `docs/hw5/README.md` became an index of HW5 submissions,
+  and the retrospective and README are written in the first person. The paths earlier in this file
+  are the planned ones; the links point to the new folder.

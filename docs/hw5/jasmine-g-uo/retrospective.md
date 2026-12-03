@@ -72,7 +72,7 @@ and approval is per worktree. #14's first criteria added no migration, so task 2
 v2 changes only what the two runs showed: it pins predicted first-run passes after the plan's
 mutants fail, takes an optional last criterion with a partial report, fixes the environment drift
 it used to stop on, and adds the steps the plans had to supply. Each change, its reason, and its
-evidence are in the [CHANGELOG](../../.claude/skills/tdd-issue/CHANGELOG.md). After
+evidence are in the [CHANGELOG](../../../.claude/skills/tdd-issue/CHANGELOG.md). After
 [comprehension questions](v2-checks.md), v2 built #14 criteria 8–16
 ([excerpts](task-3-v2-session.md)): the partial stop, the open security criteria, and the final
 report worked as written, and the run found four gaps, such as the missing start criterion.
