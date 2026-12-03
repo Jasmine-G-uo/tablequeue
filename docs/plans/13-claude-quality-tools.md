@@ -165,3 +165,50 @@ Self-check (`lint`, `format:check`, `typecheck`, `npm test`) before every commit
 
 - Making the AI review a required check, inline comments, or auto-approval.
 - Running hooks in CI.
+
+## Implementation and verification
+
+### Commits
+
+| Step                              | Commits                                            |
+| --------------------------------- | -------------------------------------------------- |
+| Explore / Plan                    | `8b11a66` / `e05cf76`                              |
+| Test descriptions (3 criteria)    | `78bf4a9`                                          |
+| Format hook (criterion 2)         | red `4d0d6ae` → green `ad8864b`                    |
+| Stop hook, failures (criterion 3) | red `036add1` → green `50deb8a`                    |
+| Stop hook, no loop (criterion 4)  | red `2d98f63` → green `50d855a`                    |
+| Hooks registered                  | `7074861` (`.claude/settings.json`)                |
+| `security-reviewer`               | `a878cfe`                                          |
+| `/review-pr`                      | `d6e9c69`                                          |
+| CI AI review                      | `3af67bc` (`.github/workflows/claude-review.yml`)  |
+| Docs                              | `b29d687` (`CLAUDE.md`, `docs/claude/security.md`) |
+
+Red commits change only test files and quote the failing output; green commits change only the
+hook script. One green fix stayed inside the code: the first green for criterion 3 typed
+`decideStop`'s result as a union, which made the red tests fail typecheck (TS2339), so the JSDoc
+return type became one object with optional fields instead of editing the tests.
+
+Change from the plan: the CI review passes `settings: {"disableAllHooks": true}` to the action.
+Claude Code in CI reads the committed `.claude/settings.json`, so without it the Stop hook would
+run `npm test` in a job that has no `node_modules` and send the reviewer off to fix it.
+
+### Verification
+
+All live checks ran as headless `claude -p` sessions (`--output-format stream-json
+--include-hook-events`) in this checkout. Scratch files were deleted and never committed.
+
+| #   | Check                            | Result                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| --- | -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | Unit tests                       | 18 hook tests; the self-check passes on every commit (265 unit tests at `b29d687`). Two of the format tests run the real Prettier on temp `.ts`, `.sql`, and `.sh` files.                                                                                                                                                                                                                                                                                                                                                                |
+| 2   | Format hook, live                | Claude wrote `const   order={id:1,status:'waiting'}` to a `.ts` file and `SELECT   *   FROM queue_entries ;` to a `.sql` file. After the session the `.ts` file read `const order = { id: 1, status: "waiting" };` and the `.sql` file was unchanged. Both PostToolUse runs exited 0.                                                                                                                                                                                                                                                    |
+| 3a  | Stop hook, failing test          | With a deliberately failing scratch test and Edit, Write, and Bash disallowed, the first stop returned `{"decision":"block","reason":"npm test failed. Fix the failing tests before stopping …"}`. Claude answered that it could not fix it; the second stop (`stop_hook_active`) printed nothing and the session ended after 2 turns.                                                                                                                                                                                                   |
+| 3b  | Stop hook after a `[red]` commit | In a temporary detached worktree whose newest commit was `test(demo): [red] …`, the same failing test produced only `{"systemMessage":"npm test fails, as expected after the [red] commit …"}` and the session ended after 1 turn. The worktree was removed.                                                                                                                                                                                                                                                                             |
+| 4   | `security-reviewer` on PR #23    | The main session delegated to `subagent_type: security-reviewer` with the output of `gh pr diff 23`. It reviewed all changed files plus `guards.ts` and `entries.ts`, found nothing blocking, and reported four non-blocking items with locations and fixes (for example: the cancel compare-and-set does not repeat `guest_id`, safe today because the preceding SELECT is session-scoped). Nothing was posted.                                                                                                                         |
+| 5   | `/review-pr 23`, dry run         | Run as `claude -p '/review-pr 23'` with `gh pr review` and `gh pr comment` disallowed. It gathered the PR, checks, commits, and #14's criteria (11 read-only commands), delegated the Risk section to `security-reviewer`, checked that reviewer's "test not visible" notes against the test files itself, and drafted one review under the five C.L.E.A.R. headings with five non-blocking findings and **Verdict: Approve**. It then stopped and offered to post as `--comment` because the PR is a draft. No posting command was run. |
+| 6   | `claude-review.yml`              | Runs only once this branch is pushed. Expected on this PR: "AI review skipped: no review secret" in the job summary until the owner adds `CLAUDE_CODE_OAUTH_TOKEN` or `ANTHROPIC_API_KEY`, then one advisory C.L.E.A.R. comment. Recorded in the PR after the first run.                                                                                                                                                                                                                                                                 |
+
+### Still open
+
+- Row 6 needs the push and, for the comment itself, the owner's secret.
+- `/review-pr` and `security-reviewer` on the real #14 and #15 pull requests (their Delivery
+  notes), with the results posted there.
