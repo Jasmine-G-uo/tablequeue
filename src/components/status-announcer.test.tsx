@@ -1,0 +1,40 @@
+// @vitest-environment jsdom
+import { cleanup, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it } from "vitest";
+import { StatusAnnouncer } from "./status-announcer";
+
+const MESSAGE = "Your table is ready. Come to the host stand and say number 14.";
+
+afterEach(cleanup);
+
+// Acceptance criteria from issue #14 (US-03, PRD §6.4).
+describe("StatusAnnouncer", () => {
+  describe("**Called:** When staff call the guest, the page shows it without any action from the guest (it re-fetches at least every 10 seconds) and announces the change to screen readers.", () => {
+    it("is a polite, atomic live region that starts empty, even when the page opens already called", () => {
+      render(<StatusAnnouncer status="called" calledMessage={MESSAGE} />);
+
+      const region = screen.getByRole("status");
+      expect(region).toHaveAttribute("aria-live", "polite");
+      expect(region).toHaveAttribute("aria-atomic", "true");
+      expect(region).toBeEmptyDOMElement();
+    });
+
+    it("announces the called message when the status changes from waiting to called", () => {
+      const { rerender } = render(<StatusAnnouncer status="waiting" calledMessage={MESSAGE} />);
+      const region = screen.getByRole("status");
+
+      rerender(<StatusAnnouncer status="called" calledMessage={MESSAGE} />);
+
+      expect(screen.getByRole("status")).toBe(region);
+      expect(region).toHaveTextContent(MESSAGE);
+    });
+
+    it("stays silent when a refresh brings the same waiting status again", () => {
+      const { rerender } = render(<StatusAnnouncer status="waiting" calledMessage={MESSAGE} />);
+
+      rerender(<StatusAnnouncer status="waiting" calledMessage={MESSAGE} />);
+
+      expect(screen.getByRole("status")).toBeEmptyDOMElement();
+    });
+  });
+});
