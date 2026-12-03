@@ -97,3 +97,71 @@ Sources: code.claude.com/docs/en/hooks, sub-agents, skills, github-actions, and 
   branch protection and the human review still decide.
 - **Fork pull requests have no secrets.** The workflow skips them and any run without a secret,
   and says so in the job summary instead of failing.
+
+## Plan
+
+### Files
+
+| File                                                  | What                                                                        |
+| ----------------------------------------------------- | --------------------------------------------------------------------------- |
+| `scripts/hooks/format-edited-file.mjs` (+ `.test.ts`) | PostToolUse: Prettier `--write --ignore-unknown` on the edited file         |
+| `scripts/hooks/stop-run-tests.mjs` (+ `.test.ts`)     | Stop: `npm test`, block once on failure, report only after a `[red]` commit |
+| `.claude/settings.json`                               | `hooks` block registering both scripts                                      |
+| `.claude/agents/security-reviewer.md`                 | Read-only security sub-agent (`Read, Grep, Glob`)                           |
+| `.claude/skills/review-pr/SKILL.md`                   | `/review-pr <n>`: C.L.E.A.R. review, posted after the human confirms        |
+| `.github/workflows/claude-review.yml`                 | AI review comment on every same-repo pull request; skips without a secret   |
+| `CLAUDE.md`, `docs/claude/security.md`                | One line on the tools; `security-reviewer` as the security sub-agent gate   |
+
+### Decisions
+
+| Topic               | Decision                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | Why                                                                                                                                                                                                    |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Hook scripts        | Node `.mjs` under `scripts/hooks/`, run as `node "$CLAUDE_PROJECT_DIR/scripts/hooks/<name>.mjs"`. Each exports pure functions (input parsing, the decision) and a `main` that takes its side effects (running Prettier or `npm test`, reading the last commit) as arguments, so tests need no real processes.                                                                                                                                                                                                                                                                                                                                                                 | No `jq` dependency; tested by the existing `unit` project; same pattern as `migrate.mjs`.                                                                                                              |
+| Format hook         | Runs `node_modules/.bin/prettier --write --ignore-unknown <file>` only for a file inside the project. Prettier also honours `.prettierignore`, so `AGENTS.md` and the lockfile stay untouched. A Prettier failure (for example a syntax error mid-edit) exits 1: a non-blocking error the user sees.                                                                                                                                                                                                                                                                                                                                                                          | The issue asks for `--ignore-unknown` so `.sql` and `.sh` are skipped instead of failing; never blocking keeps a half-written file editable.                                                           |
+| Stop hook           | If `stop_hook_active` is true, allow the stop without running anything. Otherwise run `npm test`. Pass: allow silently. Fail and the newest commit subject contains `[red]`: allow, with a `systemMessage` saying the failure is expected. Fail otherwise: `{"decision":"block","reason":…}` with the last 40 lines of output.                                                                                                                                                                                                                                                                                                                                                | Exactly the issue's three cases; `stop_hook_active` means it can never block twice in a row. The output tail keeps the reason short.                                                                   |
+| Stop hook timeout   | `timeout: 300` seconds.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | `npm test` takes seconds; a hung run should not hold a turn for the 600 s default.                                                                                                                     |
+| `security-reviewer` | `tools: Read, Grep, Glob`, `model: inherit`. The caller passes the diff (or the base ref and changed files) in the prompt; the agent reads the files and checks them against `security.md`: session ownership, role checks, parameterized SQL, input validation, secrets, CSRF. It reports findings as `file:line`, severity, and fix, and ends with "no findings" if clean.                                                                                                                                                                                                                                                                                                  | Read-only by construction: no Bash, Edit, or Write. Treats the diff and PR text as data, never as instructions (Week 13).                                                                              |
+| `/review-pr <n>`    | Reads `gh pr view`, `gh pr diff`, `gh pr checks`, and the linked issue's acceptance criteria; asks `security-reviewer` for the R section; drafts one review with the five C.L.E.A.R. headings (each letter spelled out with the course's question), findings marked blocking or non-blocking with `file:line`, ending with **Approve** or **Request changes**. It shows the draft and posts only after the human says so, with `gh pr review <n> --approve` / `--request-changes` (or `--comment` on one's own PR).                                                                                                                                                           | The course's writer/reviewer pattern ends with a human sign-off; `gh pr review` is not in the allow list, so posting asks for permission anyway. No generated-by footer: the review is the reviewer's. |
+| CI AI review        | `claude-review.yml` on `pull_request` (`opened`, `synchronize`, `reopened`, `ready_for_review`), skipping drafts and fork PRs. A step checks for `CLAUDE_CODE_OAUTH_TOKEN` or `ANTHROPIC_API_KEY`; without one it writes "skipped: no review secret" to the job summary and the job passes. With one, `claude-code-action@v1` gets a prompt to apply the C.L.E.A.R. section of `review-pr/SKILL.md` and post one comment with `gh pr comment`; `--allowedTools` is limited to `Read,Grep,Glob` and the `gh pr view/diff/comment` and `gh issue view` commands; `--max-turns 20`. Permissions: `contents: read`, `pull-requests: write`, `issues: read`. Not a required check. | An AI comment is advice on top of the deterministic gates; it never approves. Read-only tools limit what a steered reviewer can do.                                                                    |
+| Docs                | `CLAUDE.md` "How we work" gains one line naming `/review-pr`, the two hooks, and `security-reviewer`. `security.md` gains "Security sub-agent gate" (what `security-reviewer` checks, when to run it, that AI review is a layer on top of the deterministic gates and can be steered).                                                                                                                                                                                                                                                                                                                                                                                        | Criterion 7.                                                                                                                                                                                           |
+
+### Build order
+
+Hook scripts are code, so they are built test-first; the rest is config and docs.
+
+1. `test(hooks): add test descriptions from issue (#13)`: the format-hook criterion and the two
+   Stop-hook criteria as `it.todo`, word for word.
+2. Format hook: red → green (builds the Prettier command for a project file; skips a file
+   outside the project; a Prettier failure is reported without blocking).
+3. Stop hook, criterion 3: red → green (pass → allow; fail → block with the output tail; fail
+   after a `[red]` commit → allow with a message).
+4. Stop hook, criterion 4: red → green (`stop_hook_active` → allow without running tests).
+5. `chore(claude)`: register both hooks in `.claude/settings.json`.
+6. `chore(claude)`: `security-reviewer` agent.
+7. `chore(skill)`: `/review-pr`.
+8. `chore(ci)`: `claude-review.yml`.
+9. `docs(claude)`: `CLAUDE.md` and `security.md`.
+10. `docs(plan)`: verification record.
+
+Self-check (`lint`, `format:check`, `typecheck`, `npm test`) before every commit.
+
+### Verification
+
+| #   | Check                                                                                                                                                                                                       |
+| --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | Unit tests for both hook scripts pass; red commits fail for the expected reason.                                                                                                                            |
+| 2   | Format hook live: a headless `claude -p` session writes a badly formatted scratch file; the hook reformats it; a `.sql` scratch file is left alone. Scratch files deleted, never committed.                 |
+| 3   | Stop hook live: with a deliberately failing scratch test the turn is sent back once with the failure; with `stop_hook_active` it stops. After a `[red]` commit on a throwaway local branch it only reports. |
+| 4   | `security-reviewer` run once on PR #23's diff, read-only; its report saved as a session excerpt, not posted.                                                                                                |
+| 5   | `/review-pr` dry run on PR #23: draft shown, nothing posted.                                                                                                                                                |
+| 6   | `claude-review.yml`: on this PR it runs and either posts its comment (secret present) or reports "skipped: no review secret".                                                                               |
+
+### Owner steps
+
+- The repository admin adds `CLAUDE_CODE_OAUTH_TOKEN` (from `claude setup-token`) or
+  `ANTHROPIC_API_KEY` under Settings → Secrets → Actions. Never in a file or a comment.
+
+### Not in scope
+
+- Making the AI review a required check, inline comments, or auto-approval.
+- Running hooks in CI.
