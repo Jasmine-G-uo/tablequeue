@@ -29,6 +29,17 @@ describe("withExplicitSslMode: ask pg for the TLS checks it already applies", ()
     }
   });
 
+  it("rewrites only the query string, never a password that looks like a parameter", () => {
+    const tricky = "postgresql://owner:pw&sslmode=require&x@ep-prod-123.neon.tech/neondb";
+    expect(withExplicitSslMode(tricky)).toBe(tricky);
+    expect(withExplicitSslMode(`${tricky}?sslmode=require`)).toBe(`${tricky}?sslmode=verify-full`);
+  });
+
+  it("matches the key exactly as pg does, so an upper-case SSLMODE pg ignores stays ignored", () => {
+    const url = `${NEON}?SSLMODE=require`;
+    expect(withExplicitSslMode(url)).toBe(url);
+  });
+
   it("leaves a URL that opts into libpq semantics unchanged", () => {
     const url = `${NEON}?uselibpqcompat=true&sslmode=require`;
     expect(withExplicitSslMode(url)).toBe(url);
