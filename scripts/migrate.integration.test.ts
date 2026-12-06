@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createTestPool } from "../test/db";
 import { testDatabaseUrl } from "../test/env";
-import { migrate } from "./migrate.mjs";
+import { MIGRATION_LOCK_ID, migrate } from "./migrate.mjs";
 
 // Each run migrates a throwaway schema, so it starts from nothing without touching the shared
 // test tables that the other integration files use. The schema name is interpolated into SQL
@@ -43,8 +43,39 @@ describe("migrate (PostgreSQL)", () => {
 });
 
 describe("migrate: migration lock bound (PostgreSQL)", () => {
-  it.todo(
-    "Migration gives up with a clear error when another session holds the migration lock longer than the bound (default 60 s).",
-  );
+  // Each test migrates its own throwaway schema (same naming and cleanup as above).
+  const lockSchemas: string[] = [];
+  async function freshSchema(): Promise<string> {
+    const name = `migrate_lock_${randomUUID().replaceAll("-", "")}`;
+    lockSchemas.push(name);
+    await pool.query(`CREATE SCHEMA ${name}`);
+    return name;
+  }
+  afterAll(async () => {
+    for (const name of lockSchemas) await pool.query(`DROP SCHEMA IF EXISTS ${name} CASCADE`);
+  });
+
+  it("Migration gives up with a clear error when another session holds the migration lock longer than the bound (default 60 s).", async () => {
+    const url = urlForSchema(await freshSchema());
+    const holder = await pool.connect();
+    await holder.query("SELECT pg_advisory_lock($1)", [MIGRATION_LOCK_ID]);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const run = migrate(url, { log: () => {}, lockTimeoutMs: 200 });
+    try {
+      // Raced against a timer, so an unbounded wait fails the assertion instead of hanging.
+      const stillWaiting = new Promise<string>((resolve) => {
+        timer = setTimeout(() => resolve("still waiting"), 3000);
+      });
+      await expect(Promise.race([run, stillWaiting])).rejects.toThrow(
+        /gave up after 0\.2 s waiting for the migration lock/,
+      );
+    } finally {
+      clearTimeout(timer);
+      await holder.query("SELECT pg_advisory_unlock($1)", [MIGRATION_LOCK_ID]);
+      holder.release();
+      await run.catch(() => {}); // settled either way before the schema is dropped
+    }
+  }, 10_000);
+
   it.todo("The lock bound applies only to the migration lock, not to the migrations themselves.");
 });

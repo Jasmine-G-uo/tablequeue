@@ -1,6 +1,6 @@
 import { inspect } from "node:util";
 import { describe, expect, it } from "vitest";
-import { migrationTarget } from "./migrate.mjs";
+import { MIGRATION_LOCK_TIMEOUT_MS, migrate, migrationTarget } from "./migrate.mjs";
 
 const LOCAL = "postgres://tablequeue:tablequeue@localhost:5433/tablequeue";
 const PROD_DIRECT = "postgresql://owner:s3cret-pw@ep-prod-123.us-east-1.aws.neon.tech/neondb";
@@ -340,6 +340,26 @@ describe("migrationTarget: a URL that does not parse is refused without its valu
       expect(inspect(error)).not.toContain("s3cret-pw");
     }
   });
+});
+
+describe("Migration gives up with a clear error when another session holds the migration lock longer than the bound (default 60 s).", () => {
+  // Nothing listens on port 1, so a run that tries to connect fails with ECONNREFUSED instead.
+  const UNREACHABLE = "postgres://tablequeue:unused@127.0.0.1:1/none";
+
+  it("waits at most 60 s for the migration lock by default", () => {
+    expect(MIGRATION_LOCK_TIMEOUT_MS).toBe(60_000);
+  });
+
+  it.each([0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY, "200", 2147483648])(
+    "refuses a lock bound of %o before connecting (0 would mean no bound)",
+    async (lockTimeoutMs) => {
+      await expect(
+        migrate(UNREACHABLE, { log: () => {}, lockTimeoutMs: lockTimeoutMs as number }),
+      ).rejects.toThrow(
+        /lockTimeoutMs must be a whole number of milliseconds from 1 to 2147483647/,
+      );
+    },
+  );
 });
 
 describe("main: errors the migrate CLI prints to the build log", () => {
