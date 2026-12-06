@@ -50,6 +50,7 @@ export function GuestQueueView({
       <StatusAnnouncer
         status={current}
         calledMessage={entry ? copy.calledAnnouncement(entry.number) : ""}
+        outcomeMessage={outcomeOf(entry)}
       />
       {calledLive ? <div aria-hidden="true" className="called-cover" /> : null}
       {entry === null ? (
@@ -68,6 +69,12 @@ export function GuestQueueView({
       )}
     </PhoneShell>
   );
+}
+
+/** The outcome line of a final entry (the same words the page shows), or "" for none. */
+function outcomeOf(entry: QueueEntry | null): string {
+  if (entry === null || entry.status === "waiting" || entry.status === "called") return "";
+  return copy.outcome[entry.status];
 }
 
 /** The colour tokens follow the server-rendered status, so a poll changes them through props. */
