@@ -162,10 +162,13 @@ export async function cancelEntry(
   if (typeof input.entryId !== "string" || !UUID.test(input.entryId)) {
     return { ok: false, error: { code: "not_found" } };
   }
-  // Only the session guest's own rows are looked at: another guest's id finds nothing (plan §2.3).
+  // Only the session guest's own rows in this restaurant are looked at: another guest's id finds
+  // nothing (plan §2.3, AD-2).
   const { rows } = await db.query<QueueEntry>(
-    `SELECT ${QUEUE_ENTRY_COLUMNS} FROM queue_entries WHERE id = $1 AND guest_id = $2`,
-    [input.entryId, input.guestId],
+    `SELECT ${QUEUE_ENTRY_COLUMNS}
+       FROM queue_entries
+      WHERE id = $1 AND guest_id = $2 AND restaurant_id = $3`,
+    [input.entryId, input.guestId, RESTAURANT_ID],
   );
   const entry = rows[0];
   if (!entry) return { ok: false, error: { code: "not_found" } };
