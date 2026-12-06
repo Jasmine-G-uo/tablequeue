@@ -23,12 +23,12 @@ export default function QueuePage() {
 }
 
 async function GuestQueue() {
-  // First, so a missing setting stops the request instead of using the server's zone.
-  const timeZone = restaurantTimeZone();
-  // Visitors go to sign-in, staff to /forbidden, before any queue data is read (PRD §6.2).
+  // Visitors go to sign-in, staff to /forbidden, before anything else runs (PRD §6.2).
   // The session is read once: the guard checks it, and the greeting uses its email.
   const session = await auth();
   const { id: guestId } = await guardPage(await requireGuest(async () => session), redirect);
+  // Before any query, so a missing setting stops the request instead of using the server's zone.
+  const timeZone = restaurantTimeZone();
   const status = await guestStatus(getPool(), {
     guestId,
     serviceDay: serviceDayFor(new Date(), timeZone),

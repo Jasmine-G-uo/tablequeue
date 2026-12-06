@@ -19,11 +19,11 @@ function denied(guard: Extract<GuardResult, { ok: false }>): HttpError {
 export type JoinState = (HttpError & { values?: { partySize: string } }) | undefined;
 
 export async function joinAction(_prev: JoinState, formData: FormData): Promise<JoinState> {
-  // First, so a missing setting stops the request instead of using the server's zone.
-  const timeZone = restaurantTimeZone();
   // Role and session on the server, before anything else runs (PRD §6.2, AD-7).
   const guard = await requireGuest(() => auth());
   if (!guard.ok) return denied(guard);
+  // Before any query, so a missing setting stops the request instead of using the server's zone.
+  const timeZone = restaurantTimeZone();
   const guestId = guard.user.id;
   const now = new Date();
   const typed = formData.get("partySize");
@@ -46,10 +46,10 @@ export async function joinAction(_prev: JoinState, formData: FormData): Promise<
 export type CancelState = HttpError | undefined;
 
 export async function cancelAction(_prev: CancelState, formData: FormData): Promise<CancelState> {
-  // First, so a missing setting stops the request instead of using the server's zone.
-  const timeZone = restaurantTimeZone();
   const guard = await requireGuest(() => auth());
   if (!guard.ok) return denied(guard);
+  // Before any query, so a missing setting stops the request instead of using the server's zone.
+  const timeZone = restaurantTimeZone();
   const guestId = guard.user.id;
   const now = new Date();
   const result = await cancelEntry(getPool(), {
