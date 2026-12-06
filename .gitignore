@@ -43,3 +43,6 @@ next-env.d.ts
 
 # claude code (personal settings)
 .claude/settings.local.json
+
+# Playwright MCP output (docs/claude/mcp.md)
+.playwright-mcp/
