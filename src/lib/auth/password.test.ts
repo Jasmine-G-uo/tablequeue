@@ -2,10 +2,11 @@ import { describe, expect, it } from "vitest";
 import { hashPassword, verifyPassword } from "./password";
 
 /**
- * bcryptjs is pure JavaScript and cost 12 is deliberate (~250 ms per hash on a fast machine).
- * These tests run up to three hashes or compares each, so on a slower machine with the whole unit
- * suite in parallel workers they can pass Vitest's 5 s default. A longer limit for this file only
- * keeps the real cost under test; a global limit would also hide a slow test elsewhere.
+ * bcryptjs is pure JavaScript and cost 12 is deliberate (about 220 ms per hash on a fast
+ * machine). These tests run up to three hashes or compares each, so on a slower machine with the
+ * whole unit suite in parallel workers they can pass Vitest's 5 s default. A longer limit on this
+ * describe only keeps the real cost under test; a global limit would also hide a slow test
+ * elsewhere.
  */
 const BCRYPT_TEST_TIMEOUT_MS = 30_000;
 
