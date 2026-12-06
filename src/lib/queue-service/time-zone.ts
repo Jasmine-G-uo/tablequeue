@@ -10,7 +10,7 @@ export function restaurantTimeZone(): string {
   try {
     new Intl.DateTimeFormat("en-US", { timeZone: value });
   } catch {
-    throw new Error(`${VAR} is not a valid time zone: ${value}`);
+    throw new Error(`${VAR} is not a valid time zone`);
   }
   return value;
 }
