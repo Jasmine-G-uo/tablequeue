@@ -429,11 +429,36 @@ profile for staff):
 ## Follow-ups (partner review of PR #24, after merge)
 
 Branch `chore/16-followups`. The PR says `Part of #16`. These items come from the partner's second
-review (Approve, three non-blocking suggestions), not from the issue's acceptance criteria, so the
-items below are the spec. There is no `it.todo` commit; each item is built red → green from the
-tests listed here.
+review (Approve, three non-blocking suggestions). The owner added them to issue #16 as the
+block "Follow-ups (partner review of PR #24)". As for every issue, the criteria are first
+committed unchanged as `it.todo` (`testing.md` step 1), then built red → green one at a time.
 
-### F1. Bound the wait for the migration lock
+### Criteria (issue #16, "Follow-ups"; the `it.todo` text)
+
+- **C1** Migration gives up with a clear error when another session holds the migration lock
+  longer than the bound (default 60 s).
+- **C2** The lock bound applies only to the migration lock, not to the migrations themselves.
+- **C3** A failed run's error is printed without the user or password of any connection URL.
+- **C4** A failed run's error is printed without the value of any password=… pair.
+- **C5** An error without credentials is printed unchanged.
+
+C1 and C2 have their todos in `scripts/migrate.integration.test.ts`; C1's unit part lives in
+`scripts/migrate.test.ts` under a `describe` with the same text. C3–C5 are in
+`scripts/migrate.test.ts`.
+
+**Two plan-review nits go beyond the five texts** and are placed as follows; reviewer B or the
+owner decides whether that holds:
+
+- N2 (refuse `lockTimeoutMs` ≤ 0, because `lock_timeout = 0` means no limit) is part of **C1**:
+  without it a caller can switch the bound off, so the run never gives up. Tested in C1's unit
+  `describe`.
+- N4 (a thrown non-Error, or an `AggregateError` with an empty message, still prints) fits none
+  of the five texts. **Proposed:** the owner adds a sixth criterion, "A failed run's error is
+  still printed when it is not an Error or its message is empty." Without it, N4 is left out
+  and the CLI keeps printing `error.message` (the `process.exit(code)` part of N4 is kept
+  either way; it is no behavior change).
+
+### F1. Bound the wait for the migration lock (C1, C2)
 
 **Problem.** `migrate()` calls `pg_advisory_lock(6983016)`, which waits with no limit. A stuck
 manual `npm run db:migrate` (or a half-open session that PostgreSQL has not noticed yet) would
@@ -452,78 +477,109 @@ themselves (a migration that briefly waits for the app's open transactions is no
   the `lock_timeout` entry, so this was checked by hand on the local `postgres:17` (same image
   as CI): with one session holding `pg_advisory_lock(42)`, another session's
   `SET lock_timeout = '1s'; SELECT pg_advisory_lock(42)` failed after 1 s with
-  `ERROR 55P03: canceling statement due to lock timeout` (`lock_not_available`). The new
+  `ERROR 55P03: canceling statement due to lock timeout` (`lock_not_available`). Criterion 1's
   integration test pins this on every CI run.
 - **Not chosen:** `pg_try_advisory_lock` in a retry loop (client-side timers and more code for
   the same result); `statement_timeout` (would also cut off a slow statement that is not
   waiting for a lock).
-- **Bound:** 60 s by default. Our migrations take seconds, so a legitimate concurrent run
-  finishes well inside it, and a stuck one costs a deploy one minute instead of the build limit.
-  `migrate(url, { lockTimeoutMs })` overrides it so tests can use ~200 ms. Not configurable by
-  env var (no need).
+- **Bound:** 60 s by default, an exported constant `MIGRATION_LOCK_TIMEOUT_MS = 60_000`. Our
+  migrations take seconds, so a legitimate concurrent run finishes well inside it, and a stuck
+  one costs a deploy one minute instead of the build limit. `migrate(url, { lockTimeoutMs })`
+  overrides it so tests can use ~200 ms. Not configurable by env var (no need). A value that is
+  not a positive whole number (`0`, negative, fractional, `NaN`, `Infinity`, a string) is
+  refused before connecting, because `lock_timeout = 0` means no limit (N2, part of C1):
+  `migrate: lockTimeoutMs must be a positive whole number of milliseconds`.
 - **Error** (only for `55P03` from the lock statement; anything else is rethrown unchanged):
   `migrate: gave up after 60 s waiting for the migration lock: another db:migrate is still
-running on this database. Let it finish (or end it), then redeploy.` The delay in the text
-  follows `lockTimeoutMs`.
+running on this database. Let it finish (or end it), then redeploy.` The delay in the text is
+  `lockTimeoutMs / 1000` (`0.2 s` in the test).
 - **Operational note** (added to "Operational notes"): to find a stuck holder, in the Neon SQL
   editor `SELECT pid, state, query_start FROM pg_stat_activity WHERE pid IN (SELECT pid FROM
-pg_locks WHERE locktype = 'advisory' AND objid = 6983016);`, then
+pg_locks WHERE locktype = 'advisory' AND objid = 6983016 AND granted);`, then
   `SELECT pg_terminate_backend(<pid>);` (owner only).
 
-**Tests** (`scripts/migrate.integration.test.ts`, each on its own throwaway schema):
+**Tests:**
 
-1. "gives up with a clear error when another session holds the migration lock longer than the
-   bound": a pool client holds `pg_advisory_lock(MIGRATION_LOCK_ID)`;
-   `migrate(url, { lockTimeoutMs: 200 })` must reject with `/waiting for the migration lock/`
-   within 3 s (raced against a 3 s timer so the red shows a clear assertion, not a hang); then
-   the holder unlocks and the test awaits the run before cleanup. **Expected red:** the race
-   resolves with the timer's value ("still waiting"), because the lock wait is unbounded today.
-2. "the bound applies only to the migration lock, not to the migrations": migrate a schema once,
-   then a second session holds `LOCK TABLE <schema>.schema_migrations IN ACCESS EXCLUSIVE MODE`
-   in an open transaction and commits after 600 ms; `migrate(url, { lockTimeoutMs: 200 })` must
-   resolve. **Expected red** after a minimal green for test 1 that sets the timeout without
-   resetting it: `55P03` on `SELECT name FROM schema_migrations`. Green adds the `RESET`.
+- **C1, integration** (own throwaway schema): a pool client takes
+  `pg_advisory_lock(MIGRATION_LOCK_ID)`; inside `try`, `migrate(url, { lockTimeoutMs: 200 })` is
+  raced against a 3 s timer and must reject with
+  `/gave up after 0.2 s waiting for the migration lock/`; `finally` clears the timer, unlocks
+  and releases the holder, then awaits the run (settled either way) before cleanup.
+  **Expected red:** the race resolves with the timer's value (`"still waiting"`), because the
+  lock wait is unbounded today.
+- **C1, unit** (`describe` with C1's text, no database): `MIGRATION_LOCK_TIMEOUT_MS` is
+  `60_000` (the "default 60 s"; the default parameter of `migrate` is that constant); and
+  `migrate("postgres://u:p@127.0.0.1:1/x", { lockTimeoutMs })` rejects with
+  `/lockTimeoutMs must be a positive whole number/` for `0`, `-1`, `1.5`, `NaN`, `Infinity` and
+  `"200"`. **Expected red:** the constant is not exported yet (`undefined`), and `migrate`
+  tries to connect and rejects with `ECONNREFUSED`, which does not match. Both C1 tests go in
+  one red commit and one green commit.
+- **C2, integration** (own throwaway schema): migrate the schema once, then a second session
+  holds `LOCK TABLE <schema>.schema_migrations IN ACCESS EXCLUSIVE MODE` in an open transaction
+  and commits after 600 ms; `migrate(url, { lockTimeoutMs: 200 })` must resolve. **Expected
+  red** after C1's minimal green, which sets the timeout without resetting it: `55P03` on
+  `SELECT name FROM schema_migrations`. Green adds the `RESET`.
 
 The existing race test (two runs at once, each file applied once) stays and must still pass.
 
-### F2. Redact credentials before printing an error to the build log
+### F2. Redact credentials before printing an error to the build log (C3–C5, and N4 if added)
 
 **Problem.** The CLI prints `error.message` from `migrationTarget()` / `migrate()` straight to
 the build log. pg's connect and SQL errors name only the host today, but nothing pins that.
 
 **Method.** The CLI entry moves into an exported
 `main(env, { run = migrate, log = console.log, error = console.error })` that returns the exit
-code (`process.exitCode = await main(process.env)` under the existing entry check). Its `catch`
-prints `redact(error.message)`, a private helper that replaces:
+code; the entry keeps `process.exit(await main(process.env))`, so the exit stays explicit. Its
+`catch` prints `redact(text)`. `text` is `error.message`; only if the owner adds the N4
+criterion, it falls back, for an empty message, to the messages of `error.errors` joined with
+`"; "` (Node's `AggregateError` for a dual-stack `ECONNREFUSED`), or else to `String(error)` (a
+thrown non-Error). `redact` is a private helper that replaces:
 
 - the userinfo of any `scheme://user:password@` (or `scheme://user@`, `scheme://:password@`)
   with `[redacted]@`, keeping the scheme and host so the log stays useful; it matches up to the
-  last `@` before whitespace, so an unencoded `/` or `:` in the password is still covered;
-- the value of any `password=…` key/value pair, case-insensitive and also inside `PGPASSWORD=…`
-  or a query string (`?password=…&x=1` keeps `&x=1`), quoted (`password='a b'`) or unquoted,
-  with `password=[redacted]`.
+  last `@` before whitespace, so an unencoded `/` or `:` in the password is still covered. It
+  needs `://`, so a bare `owner@example.com` is left alone;
+- the value of any `password=…` pair, case-insensitive (so `PGPASSWORD=…` too), with
+  `password=[redacted]`. A quoted value (`password='a b'`) ends at the closing quote. Inside a
+  query string (`?password=` or `&password=`) an unquoted value ends at `&` or whitespace,
+  because a literal `&` there would already have split the parameter (`…&password=s3cret&x=1`
+  keeps `&x=1`). Anywhere else (libpq `key=value` form) an unquoted value ends only at
+  whitespace, so `password=ab&cd` is redacted whole.
 
 Not covered (stated, not guessed at): a password with unquoted spaces, or JSON-style
 `"password": "…"`. Neither form reaches this code (URLs come from Neon or `.env.local`).
 
-**Supporting change (own `chore(db)` commit before the reds, behavior unchanged):** export
-`MIGRATION_LOCK_ID`, accept `lockTimeoutMs` in `migrate`'s options without using it yet, and
-extract `main()` (exit code, `log`, `error`, `run` injectable). Existing tests stay green.
-
 **Tests** (`scripts/migrate.test.ts`, unit, through `main()` with a fake `run` that rejects):
 
-1. "prints a failed run's error without the user or password of any connection URL in it":
-   `postgresql://owner:s3cret-pw@ep-example-123.us-east-1.aws.neon.tech/neondb` (also two URLs
-   in one message, and `postgres://:s3cret-pw@…`) → output has no `s3cret-pw` / `owner`, still
-   has the host, and `main` returns 1.
-2. "prints a failed run's error without the value of a password=… pair": `password=s3cret-pw`,
-   `password = 's3cret pw'`, `PGPASSWORD=s3cret-pw`, `…?sslmode=require&password=s3cret-pw&x=1`.
-3. "leaves an error without credentials unchanged": e.g.
-   `migration 003_example.sql failed: relation "users" already exists`.
-   **Expected first-run pass** (no redaction is today's behavior); mutant: a redaction that
-   always returns `"[redacted]"` must fail it. Committed as `pin` per `first-run-pass.md`.
+- **C3:** `postgresql://owner:s3cret-pw@ep-example-123.us-east-1.aws.neon.tech/neondb`; two
+  such URLs in one message separated by a space; and `postgres://:s3cret-pw@…` → output has no
+  `s3cret-pw` / `owner`, still has the host, and `main` returns 1.
+- **C4:** `password=s3cret-pw`, `password = 's3cret pw'`, `PGPASSWORD=s3cret-pw`,
+  `password=s3cret&pw host=x` (whole value redacted, `host=x` kept), and
+  `…?sslmode=require&password=s3cret-pw&x=1` (`&x=1` kept).
+- **C5:** one message that contains look-alikes of every rule, e.g.
+  `migration 003_example.sql failed: column "password_hash" does not exist (owner@example.com, sslmode=require)`
+  → printed exactly. **Expected first-run pass:** today the CLI prints every message as is, so
+  an unchanged message is already its output; the test is there to catch redaction that is too
+  broad. It is committed as `pin` after the C3 and C4 greens per `first-run-pass.md`, with
+  mutants that must each fail it: (a) `redact` returns `"[redacted]"` for everything; (b) the
+  userinfo rule without `://` (redacts `owner@`); (c) the pair rule for any `key=` (redacts
+  `sslmode=require`); (d) the pair rule without `=` (matches `password_hash`).
+- **N4, only if the owner adds the criterion:** `run` rejects with the string
+  `"connection reset"` → prints `connection reset`; and with
+  `new AggregateError([new Error("connect ECONNREFUSED 127.0.0.1:5433")], "")` → prints
+  `connect ECONNREFUSED 127.0.0.1:5433`; both return 1. **Expected red:** prints `undefined`
+  for the string and an empty line for the `AggregateError`.
 
-**Expected red** for 1 and 2: the printed message still contains `s3cret-pw`.
+**Expected red** for C3 and C4: the printed message still contains `s3cret-pw`.
+
+### Supporting change (own `chore(db)` commit after the todos, before any red)
+
+Behavior unchanged, existing tests stay green: export `MIGRATION_LOCK_ID`; accept
+`lockTimeoutMs` in `migrate`'s options without using it yet; extract `main()` (exit code,
+injectable `log`, `error`, `run`) that still prints `error.message` as today; the entry calls
+`process.exit(await main(process.env))`. (`MIGRATION_LOCK_TIMEOUT_MS` is not part of it: it is
+what C1's red asks for.)
 
 ### F3. Also require `VERCEL_GIT_COMMIT_REF === "main"` for production? Recommendation: no
 
@@ -554,20 +610,35 @@ Evaluated against Vercel's docs (system environment variables, promoting a deplo
 **Instead:** no code change. Add an owner step: in Vercel → Settings → Environment Variables,
 confirm no custom variable named `VERCEL_ENV` (or any `VERCEL_*`) exists; record it in the
 "Owner steps" list and in AD-9 as a rule ("never define `VERCEL_*` variables in the project").
-Only if reviewer B disagrees and shows it cannot break real production deploys is this built.
+Reviewer B agreed (plan review).
 
 ### Commit sequence
 
-1. `docs(plan): plan the #16 follow-ups (#16)` (this section).
-2. `chore(db): export the lock id and a testable CLI entry for migrate (#16)`.
-3. `test(db): [red] give up waiting for the migration lock after a bound (#16)` →
+1. `docs(plan): plan the #16 follow-ups (#16)` (this section, revised after plan review).
+2. `test(db): add follow-up test descriptions from issue (#16)`: C1–C5 (and N4 if added) as
+   `it.todo`, unchanged, checked with `grep -F` against the issue text.
+3. `chore(db): export the lock id and a testable CLI entry for migrate (#16)`.
+4. C1: `test(db): [red] give up waiting for the migration lock after a bound (#16)` →
    `feat(db): [green] bound the migration lock wait with lock_timeout (#16)`.
-4. `test(db): [red] keep the lock bound off the migrations themselves (#16)` →
+5. C2: `test(db): [red] keep the lock bound off the migrations themselves (#16)` →
    `feat(db): [green] reset lock_timeout once the migration lock is held (#16)`.
-5. `test(db): [red] redact connection-URL credentials from printed errors (#16)` →
-   `feat(db): [green] …`; then the `password=` red → green; then the `pin` commit for F2 test 3.
-6. `docs(plan): …` (operational note, F3 owner step, AD-9 line, commit table).
+6. C3: `test(db): [red] redact connection-URL credentials from printed errors (#16)` →
+   `feat(db): [green] …`; C4: the same for the `password=` rule.
+7. C5: `test(db): pin unchanged errors without credentials, passes on first run (#16)`, with
+   each mutant and its failure in the body.
+8. N4 (only if added): red → green for the fallback text.
+9. `docs(plan): …` (operational note, F3 owner step, AD-9 line, commit table).
 
 Self-check before every commit, plus `npm run test:integration` (this touches the database).
-Integration tests need `TEST_DATABASE_URL`; this worktree has no `.env.local`, so they run with
-the public local value from `.env.example` passed inline, if approved.
+This worktree has no `.env.local`, so integration tests run with the public local
+`TEST_DATABASE_URL` from `.env.example` passed inline (approved; local Docker only).
+
+### Review decisions (plan review, reviewer B)
+
+1. **B1 (blocking):** "no `it.todo`, the plan is the spec" conflicted with `testing.md` step 1
+   and `/tdd-issue`. Fixed: the owner added C1–C5 to issue #16, and the todos come first.
+2. **Nits applied:** `AND granted` in the operational query; `lockTimeoutMs` ≤ 0 refused (part
+   of C1); C1's holder is released in `finally` and the timer cleared; the entry keeps
+   `process.exit(code)`; the non-Error / empty-message fallback waits for a sixth criterion;
+   an unquoted `password=` value stops at `&` only inside a query string; the two URLs in C3 are
+   separated by a space; C5 explains why it passes first and lists over-broad mutants.
