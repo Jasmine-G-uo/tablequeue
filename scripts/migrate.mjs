@@ -15,6 +15,12 @@ const migrationsDir = fileURLToPath(new URL("../db/migrations/", import.meta.url
 // Vercel builds migrate through DATABASE_URL_UNPOOLED and never through PgBouncer.
 export const MIGRATION_LOCK_ID = 6983016;
 
+// How long a run waits for that lock before giving up, so a stuck run (for example a manual
+// db:migrate that never finished) fails the next deploy quickly instead of holding it until
+// Vercel's build limit. lock_timeout takes 1..2147483647 ms; 0 would mean no limit.
+export const MIGRATION_LOCK_TIMEOUT_MS = 60_000;
+const MAX_LOCK_TIMEOUT_MS = 2147483647;
+
 /**
  * Lower-cased host without trailing dots or Neon's "-pooler" suffix, so a fully qualified name
  * ("host.") and the pooled and direct hosts all compare equal.
@@ -109,13 +115,37 @@ export function migrationTarget(env) {
  * @param {string} connectionString
  * @param {{ log?: (line: string) => void, lockTimeoutMs?: number }} [options]
  */
-export async function migrate(connectionString, { log = console.log } = {}) {
+export async function migrate(
+  connectionString,
+  { log = console.log, lockTimeoutMs = MIGRATION_LOCK_TIMEOUT_MS } = {},
+) {
   if (!connectionString) throw new Error("migrate: no database URL given");
+  if (
+    !Number.isInteger(lockTimeoutMs) ||
+    lockTimeoutMs < 1 ||
+    lockTimeoutMs > MAX_LOCK_TIMEOUT_MS
+  ) {
+    throw new Error(
+      `migrate: lockTimeoutMs must be a whole number of milliseconds from 1 to ${MAX_LOCK_TIMEOUT_MS}`,
+    );
+  }
   const client = new pg.Client({ connectionString });
   await client.connect();
   try {
-    // A second run waits here, then finds every file already applied.
-    await client.query("SELECT pg_advisory_lock($1)", [MIGRATION_LOCK_ID]);
+    // A second run waits here, then finds every file already applied. lock_timeout bounds the
+    // wait (it covers advisory locks too: 55P03, checked on postgres:17).
+    await client.query("SELECT set_config('lock_timeout', $1, false)", [String(lockTimeoutMs)]);
+    try {
+      await client.query("SELECT pg_advisory_lock($1)", [MIGRATION_LOCK_ID]);
+    } catch (error) {
+      if (error.code !== "55P03") throw error;
+      throw new Error(
+        `migrate: gave up after ${lockTimeoutMs / 1000} s waiting for the migration lock: ` +
+          "another db:migrate is still running on this database. Let it finish (or end it), " +
+          "then redeploy.",
+        { cause: error },
+      );
+    }
     await client.query(`CREATE TABLE IF NOT EXISTS schema_migrations (
       name text PRIMARY KEY,
       applied_at timestamptz NOT NULL DEFAULT now()
