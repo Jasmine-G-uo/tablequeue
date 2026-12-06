@@ -55,10 +55,10 @@ export function GuestQueueView({
       {calledLive ? <div aria-hidden="true" className="called-cover" /> : null}
       {entry === null ? (
         <JoinForm join={join} />
-      ) : entry.status === "called" ? (
-        <CalledEntry entry={entry} cancel={cancel} />
-      ) : entry.status === "waiting" ? (
-        <WaitingEntry
+      ) : entry.status === "waiting" || entry.status === "called" ? (
+        // Keyed by the entry: a new entry starts without the old one's Leave result.
+        <ActiveEntry
+          key={entry.id}
           entry={entry}
           ahead={status.partiesAhead ?? 0}
           cancel={cancel}
@@ -168,11 +168,44 @@ function cancelRefusedMessage(state: CancelState): string | null {
 }
 
 /**
+ * The waiting or called screen. It owns the Leave action's result, so a refused cancel's message
+ * survives the refresh that swaps waiting for called (a `conflict` always comes with one).
+ */
+function ActiveEntry({
+  entry,
+  ahead,
+  cancel,
+  focusHeading,
+}: {
+  entry: QueueEntry;
+  ahead: number;
+  cancel: CancelAction;
+  focusHeading: boolean;
+}) {
+  const [state, formAction, pending] = useActionState(cancel, undefined);
+  const leave = <LeaveForm entry={entry} state={state} formAction={formAction} pending={pending} />;
+  return entry.status === "called" ? (
+    <CalledEntry entry={entry} leave={leave} />
+  ) : (
+    <WaitingEntry entry={entry} ahead={ahead} leave={leave} focusHeading={focusHeading} />
+  );
+}
+
+/**
  * "Leave the waitlist". The hidden fields name the entry (the server only accepts the session
  * guest's own) and the status the guest was shown, so a change in between becomes `conflict`.
  */
-function LeaveForm({ entry, cancel }: { entry: QueueEntry; cancel: CancelAction }) {
-  const [state, formAction, pending] = useActionState(cancel, undefined);
+function LeaveForm({
+  entry,
+  state,
+  formAction,
+  pending,
+}: {
+  entry: QueueEntry;
+  state: CancelState;
+  formAction: (formData: FormData) => void;
+  pending: boolean;
+}) {
   const refused = cancelRefusedMessage(state);
   return (
     <form action={formAction} className="mt-4 flex flex-col gap-3">
@@ -194,12 +227,12 @@ function LeaveForm({ entry, cancel }: { entry: QueueEntry; cancel: CancelAction 
 function WaitingEntry({
   entry,
   ahead,
-  cancel,
+  leave,
   focusHeading,
 }: {
   entry: QueueEntry;
   ahead: number;
-  cancel: CancelAction;
+  leave: ReactNode;
   focusHeading: boolean;
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
@@ -221,12 +254,12 @@ function WaitingEntry({
     >
       <p className={ui.facts}>{copy.waitingFacts(entry.number, entry.partySize)}</p>
       <p className={ui.note}>{copy.updatesNote}</p>
-      <LeaveForm entry={entry} cancel={cancel} />
+      {leave}
     </StatusLayout>
   );
 }
 
-function CalledEntry({ entry, cancel }: { entry: QueueEntry; cancel: CancelAction }) {
+function CalledEntry({ entry, leave }: { entry: QueueEntry; leave: ReactNode }) {
   return (
     <StatusLayout
       sentence={
@@ -238,7 +271,7 @@ function CalledEntry({ entry, cancel }: { entry: QueueEntry; cancel: CancelActio
     >
       <p className={ui.facts}>{copy.calledFacts(entry.number)}</p>
       <p className={ui.note}>{copy.calledParty(entry.partySize)}</p>
-      <LeaveForm entry={entry} cancel={cancel} />
+      {leave}
     </StatusLayout>
   );
 }
