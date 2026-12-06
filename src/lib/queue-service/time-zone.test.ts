@@ -34,5 +34,23 @@ describe("restaurantTimeZone", () => {
       vi.stubEnv(VAR, value);
       expect(() => restaurantTimeZone()).toThrow(VAR);
     });
+
+    // Partner review of #23: configuration does not belong in logs or error pages.
+    it("never repeats the invalid value in the error, not even through its cause", () => {
+      const value = "Mars/Olympus";
+      vi.stubEnv(VAR, value);
+
+      let error: unknown;
+      try {
+        restaurantTimeZone();
+      } catch (caught) {
+        error = caught;
+      }
+
+      expect(error).toBeInstanceOf(Error);
+      expect((error as Error).message).toContain(VAR);
+      expect((error as Error).message).not.toContain(value);
+      expect((error as Error).cause).toBeUndefined();
+    });
   });
 });
