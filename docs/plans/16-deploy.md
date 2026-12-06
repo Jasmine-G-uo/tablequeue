@@ -442,9 +442,11 @@ committed unchanged as `it.todo` (`testing.md` step 1), then built red → green
 - **C4** A failed run's error is printed without the value of any password=… pair.
 - **C5** An error without credentials is printed unchanged.
 
-C1 and C2 have their todos in `scripts/migrate.integration.test.ts`; C1's unit part lives in
-`scripts/migrate.test.ts` under a `describe` with the same text. C3–C5 are in
-`scripts/migrate.test.ts`.
+C1 and C2 have their todos in `scripts/migrate.integration.test.ts`; C3–C5 in
+`scripts/migrate.test.ts`. So commit 2 has exactly five todos, each text once (`grep -F -c`
+gives 1 per criterion). C1's unit part is not a second todo: it is created at C1's red, in
+`scripts/migrate.test.ts`, as a `describe` titled with C1's text (`/tdd-issue` step 1, a
+criterion spread over several files). From then on C1's text appears twice.
 
 **Two plan-review nits go beyond the five texts** (decided by the coordinator for B and the
 owner):
@@ -485,9 +487,11 @@ themselves (a migration that briefly waits for the app's open transactions is no
   migrations take seconds, so a legitimate concurrent run finishes well inside it, and a stuck
   one costs a deploy one minute instead of the build limit. `migrate(url, { lockTimeoutMs })`
   overrides it so tests can use ~200 ms. Not configurable by env var (no need). A value that is
-  not a positive whole number (`0`, negative, fractional, `NaN`, `Infinity`, a string) is
-  refused before connecting, because `lock_timeout = 0` means no limit (N2, part of C1):
-  `migrate: lockTimeoutMs must be a positive whole number of milliseconds`.
+  not a whole number from 1 to 2147483647 (`lock_timeout`'s maximum in ms) is refused before
+  connecting: `0` (`lock_timeout = 0` means no limit; N2, part of C1), negative, fractional,
+  `NaN`, `Infinity`, a string, or above the maximum (where `set_config` would fail with a less
+  clear error): `migrate: lockTimeoutMs must be a whole number of milliseconds from 1 to
+2147483647`.
 - **Error** (only for `55P03` from the lock statement; anything else is rethrown unchanged):
   `migrate: gave up after 60 s waiting for the migration lock: another db:migrate is still
 running on this database. Let it finish (or end it), then redeploy.` The delay in the text is
@@ -509,10 +513,10 @@ pg_locks WHERE locktype = 'advisory' AND objid = 6983016 AND granted);`, then
 - **C1, unit** (`describe` with C1's text, no database): `MIGRATION_LOCK_TIMEOUT_MS` is
   `60_000` (the "default 60 s"; the default parameter of `migrate` is that constant); and
   `migrate("postgres://u:p@127.0.0.1:1/x", { lockTimeoutMs })` rejects with
-  `/lockTimeoutMs must be a positive whole number/` for `0`, `-1`, `1.5`, `NaN`, `Infinity` and
-  `"200"`. **Expected red:** the constant is not exported yet (`undefined`), and `migrate`
-  tries to connect and rejects with `ECONNREFUSED`, which does not match. Both C1 tests go in
-  one red commit and one green commit.
+  `/lockTimeoutMs must be a whole number of milliseconds from 1 to 2147483647/` for `0`, `-1`,
+  `1.5`, `NaN`, `Infinity`, `"200"` and `2147483648`. **Expected red:** the constant is not
+  exported yet (`undefined`), and `migrate` tries to connect and rejects with `ECONNREFUSED`,
+  which does not match. Both C1 tests go in one red commit and one green commit.
 - **C2, integration** (own throwaway schema): migrate the schema once, then a second session
   holds `LOCK TABLE <schema>.schema_migrations IN ACCESS EXCLUSIVE MODE` in an open transaction
   and commits after 600 ms; `migrate(url, { lockTimeoutMs: 200 })` must resolve. **Expected
@@ -550,8 +554,10 @@ Not covered (stated, not guessed at):
   string prints `undefined`, a thrown `null` makes the `catch` itself throw (Node then prints
   the `TypeError` and exits non-zero), and Node's `AggregateError` for a dual-stack
   `ECONNREFUSED` prints an empty line. All of these still fail the build; they only print less.
-  `migrate()` and `migrationTarget()` throw `Error`s, and pg rejects with `Error`s, so none of
-  them is expected on the Vercel path.
+  A thrown non-Error is not expected (`migrate()`, `migrationTarget()` and pg throw `Error`s),
+  but an empty-message `AggregateError` can happen on Vercel: pg's connect raises one when every
+  address of the host refuses the connection. The build log then shows an empty line after
+  `migrating <host> (<environment>)`, and the deploy fails.
 
 **Tests** (`scripts/migrate.test.ts`, unit, through `main()` with a fake `run` that rejects):
 
@@ -563,12 +569,14 @@ Not covered (stated, not guessed at):
   `…?sslmode=require&password=s3cret-pw&x=1` (`&x=1` kept).
 - **C5:** one message that contains look-alikes of every rule, e.g.
   `migration 003_example.sql failed: column "password_hash" does not exist (owner@example.com, sslmode=require)`
-  → printed exactly. **Expected first-run pass:** today the CLI prints every message as is, so
-  an unchanged message is already its output; the test is there to catch redaction that is too
-  broad. It is committed as `pin` after the C3 and C4 greens per `first-run-pass.md`, with
-  mutants that must each fail it: (a) `redact` returns `"[redacted]"` for everything; (b) the
-  userinfo rule without `://` (redacts `owner@`); (c) the pair rule for any `key=` (redacts
-  `sslmode=require`); (d) the pair rule without `=` (matches `password_hash`).
+  → printed exactly. **Expected first-run pass:** the test is written after the C3 and C4
+  greens, and the message matches neither rule: the C3 rule needs `://` before the `@`, and the
+  C4 rule needs `password`, optional spaces, then `=` (`password_hash` has `_`). That reason goes
+  into the pin commit body. The test is there to catch redaction that is too broad. It is
+  committed as `pin` per `first-run-pass.md`, with mutants that must each fail it: (a) `redact`
+  returns `"[redacted]"` for everything; (b) the userinfo rule without `://` (redacts
+  `owner@`); (c) the pair rule for any `key=` (redacts `sslmode=require`); (d) the pair rule
+  without `=` (matches `password_hash`).
 
 **Expected red** for C3 and C4: the printed message still contains `s3cret-pw`.
 
@@ -629,7 +637,26 @@ Reviewer B agreed (plan review).
 
 Self-check before every commit, plus `npm run test:integration` (this touches the database).
 This worktree has no `.env.local`, so integration tests run with the public local
-`TEST_DATABASE_URL` from `.env.example` passed inline (approved; local Docker only).
+`TEST_DATABASE_URL` from `.env.example` passed inline (approved; local Docker only). Before the
+code review, `npm run build` runs once too.
+
+### Pre-review gates (before reviewer B's code review; nothing is pushed until B approves)
+
+The owner's rule for this branch: no push and no draft PR before B approves the code. So both
+gates the partner uses run on the local diff instead:
+
+1. **`security-reviewer` agent** (`security.md`, "Security sub-agent gate") on
+   `git diff main...HEAD`, with the changed files named (`scripts/migrate.mjs`, both test files,
+   docs). Every blocking finding is fixed with a new commit or answered in the report.
+2. **`/review-pr`'s C.L.E.A.R. checklist** (`.claude/skills/review-pr/SKILL.md`) against the
+   same local diff, in a fresh subagent that did not write the change and writes nothing (it
+   cannot run `/review-pr <n>` itself, since there is no PR yet, and it posts nothing). Real
+   findings are fixed with new commits.
+3. Both outputs are saved, unedited, to
+   `hw5-evidence/16-followups-review/` (outside the repository, next to the main checkout):
+   `security-reviewer.md` and `clear-review.md`, with the reviewed SHA in each.
+4. After B approves and the PR is opened: the security-reviewer summary goes in the PR body
+   (`security.md`), and the validation section names both gates and what they found.
 
 ### Review decisions (plan review, reviewer B)
 
@@ -637,6 +664,12 @@ This worktree has no `.env.local`, so integration tests run with the public loca
    and `/tdd-issue`. Fixed: the owner added C1–C5 to issue #16, and the todos come first.
 2. **Nits applied:** `AND granted` in the operational query; `lockTimeoutMs` ≤ 0 refused (part
    of C1); C1's holder is released in `finally` and the timer cleared; the entry keeps
-   `process.exit(code)`; the non-Error / empty-message fallback is left out (no sixth criterion; listed under "Not covered");
-   an unquoted `password=` value stops at `&` only inside a query string; the two URLs in C3 are
-   separated by a space; C5 explains why it passes first and lists over-broad mutants.
+   `process.exit(code)`; the non-Error / empty-message fallback is left out (no sixth
+   criterion; listed under "Not covered"); an unquoted `password=` value stops at `&` only
+   inside a query string; the two URLs in C3 are separated by a space; C5 explains why it
+   passes first and lists over-broad mutants.
+3. **Round 2: B2 (blocking):** add the pre-review gates (security-reviewer and the C.L.E.A.R.
+   checklist on the local diff, outputs saved as evidence). Added as "Pre-review gates". Nits
+   applied: an empty-message `AggregateError` can happen on Vercel; C5's first-run reason is
+   the C3/C4 rules, not today's code; C1's unit `describe` is not a second todo;
+   `lockTimeoutMs` is capped at 2147483647; long line rewrapped.
