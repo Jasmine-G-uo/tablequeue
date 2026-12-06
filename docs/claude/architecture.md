@@ -72,7 +72,7 @@ from both the migrate target host and the runtime `DATABASE_URL` host (a missing
 fails closed). Auth.js trusts the host through
 `VERCEL=1`, and `AUTH_URL` stays unset. A run waits at most 60 s for the migration lock
 (`lock_timeout`, only for that statement), and errors the migrate CLI prints have connection-URL
-userinfo and `password=` values redacted. The guard trusts the system `VERCEL_ENV`, so the project
+userinfo, a `?user=` in a URL's query string, and `password=` values redacted. The guard trusts the system `VERCEL_ENV`, so the project
 never defines its own `VERCEL_*` variables (Vercel does not reserve those names). Details:
 `docs/plans/16-deploy.md`.
 **Why:** the schema must never lag the code that is served, and unmerged code must never touch

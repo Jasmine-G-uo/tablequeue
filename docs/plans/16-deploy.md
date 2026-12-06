@@ -351,7 +351,7 @@ profile for staff):
   another session still holds the migration lock, usually a manual `npm run db:migrate` that is
   still running or hung. Let it finish and redeploy. To find a stuck holder, run this in the Neon
   SQL editor on that branch:
-  `SELECT pid, state, query_start FROM pg_stat_activity WHERE pid IN (SELECT pid FROM pg_locks WHERE locktype = 'advisory' AND objid = 6983016 AND granted);`
+  `SELECT pid, state, query_start FROM pg_stat_activity WHERE pid IN (SELECT pid FROM pg_locks WHERE locktype = 'advisory' AND classid = 0 AND objid = 6983016 AND objsubid = 1 AND granted);`
   The owner may then end it with `SELECT pg_terminate_backend(<pid>);` and redeploy.
 
 ### Delivery notes
@@ -508,7 +508,7 @@ running on this database. Let it finish (or end it), then redeploy.` The delay i
   `lockTimeoutMs / 1000` (`0.2 s` in the test).
 - **Operational note** (added to "Operational notes"): to find a stuck holder, in the Neon SQL
   editor `SELECT pid, state, query_start FROM pg_stat_activity WHERE pid IN (SELECT pid FROM
-pg_locks WHERE locktype = 'advisory' AND objid = 6983016 AND granted);`, then
+pg_locks WHERE locktype = 'advisory' AND classid = 0 AND objid = 6983016 AND objsubid = 1 AND granted);`, then
   `SELECT pg_terminate_backend(<pid>);` (owner only).
 
 **Tests:**
@@ -567,8 +567,10 @@ Not covered (stated, not guessed at):
 - a user in libpq `key=value` text (`user=…` without `?` or `&`): it is not part of a connection
   URL, and C4's test keeps it on purpose;
 - an error that is not an `Error`, or whose message is empty (N4, left out by decision). A thrown
-  string or `null` has no string `message`, so `redact` throws a `TypeError` inside the `catch`;
-  `main` rejects, and Node prints that `TypeError` (not the thrown value) and exits non-zero.
+  string makes `redact` throw a `TypeError` (its `message` is `undefined`), and a thrown `null`
+  or `undefined` makes `failure.message` itself throw one: either way the catch throws a
+  `TypeError`, `main` rejects, and Node prints that `TypeError` (not the thrown value) and exits
+  non-zero.
   Node's `AggregateError` for a dual-stack `ECONNREFUSED` prints an empty line. All of these
   still fail the build; they only print less.
   A thrown non-Error is not expected (`migrate()`, `migrationTarget()` and pg throw `Error`s),
@@ -712,14 +714,16 @@ Setup: `test(db)` descriptions `361674d`, `chore(db)` CLI entry and exports `97d
 
 Test-only follow-up from the gates: `d1541ee` (C2 times its table lock from when the run is
 queued, so a slow connect cannot make it pass without `RESET`; removing `RESET` still fails it;
-C1 and C2 release their clients in `finally`).
+C1 and C2 release their clients in `finally`). From reviewer B's code review: `d4fe361` pins
+`main`'s success path (returns 0, logs the target line); it passed on its first run because the
+chore commit already returned 0, and the `return 1` and "no `log`" mutants each fail it.
 
 No refactor commits: `redact` is three `replace` calls and the lock code is one guarded block,
 so nothing was worth simplifying. C5 passed on its first run as planned; the four mutants all
 failed it (pin commit body), and it still passes after the gate fixes.
 
-Self-check at the last commit: lint, format check, typecheck, `npm test` (276 passed),
-`npm run test:coverage` (276 passed, thresholds met), `npm run test:integration` (27 passed,
+Self-check at the last commit: lint, format check, typecheck, `npm test` (277 passed),
+`npm run test:coverage` (277 passed, thresholds met), `npm run test:integration` (27 passed,
 public local `TEST_DATABASE_URL`), `npm run build`. The shared local test database is also used
 by other worktrees; two full integration runs during this work failed in the auth throttle and
 registration tests while another run used it, and passed 27/27 when rerun alone.
@@ -751,3 +755,13 @@ Both gates ran on `0255aee` (local diff, no PR); outputs are saved unedited in
 - Owner step before merge: step 5 under "Owner steps" (no custom `VERCEL_*` variable in Vercel).
   The PR body repeats it, because the list it sits in was written for PR #24.
 - No new environment variable, dependency, or migration.
+
+### Review decisions (code review, reviewer B)
+
+1. **Approved** at `dec5e5f`, no blocking findings (all checks re-run, every red verified,
+   non-Error throws exit 1, no personal paths).
+2. **Nits taken** (so the partner finds nothing new): the "Not covered" note says the catch
+   throws the `TypeError` (from `failure.message` for `null` / `undefined`, from `redact` for a
+   string); `main`'s success path is pinned (`d4fe361`); AD-9 names `?user=`; the stuck-holder
+   query also filters `classid = 0 AND objsubid = 1` (checked on `postgres:17`: a held
+   `pg_advisory_lock(6983016)` shows `classid 0, objid 6983016, objsubid 1`).
