@@ -178,13 +178,26 @@ export async function migrate(
 }
 
 /**
- * Removes credentials from a message before it reaches the build log: the userinfo of any
- * `scheme://user:password@` (up to the last "@" before whitespace, so an unencoded "/" or ":" in
- * the password is covered too). The host stays, so the log is still useful.
+ * Removes credentials from a message before it reaches the build log:
+ * - the userinfo of any `scheme://user:password@` (up to the last "@" before whitespace, so an
+ *   unencoded "/" or ":" in the password is covered too). The host stays, so the log is still
+ *   useful;
+ * - the value of any `password=…` pair (also `PGPASSWORD=`), quoted or not. In a query string
+ *   (`?password=` / `&password=`) an unquoted value ends at "&", which would already have split
+ *   the parameter; anywhere else (libpq `key=value` text) it ends only at whitespace.
+ * Not covered: a password with unquoted spaces, or JSON-style `"password": "…"`.
  * @param {string} text
  */
 function redact(text) {
-  return text.replace(/([a-z][a-z0-9+.-]*:\/\/)\S*@/gi, "$1[redacted]@");
+  return text
+    .replace(/([a-z][a-z0-9+.-]*:\/\/)\S*@/gi, "$1[redacted]@")
+    .replace(/([?&]?)(password\s*=\s*)('(?:[^'\\]|\\.)*'|\S*)/gi, (_, separator, key, value) => {
+      const queryRest =
+        separator && !value.startsWith("'") && value.includes("&")
+          ? value.slice(value.indexOf("&"))
+          : "";
+      return `${separator}${key}[redacted]${queryRest}`;
+    });
 }
 
 /**
