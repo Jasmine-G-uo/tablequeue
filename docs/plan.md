@@ -146,17 +146,18 @@ LIMIT 1 FOR UPDATE SKIP LOCKED`, then the compare-and-set above, in one transact
   including a `23505` on `queue_entries_number_key`, is rethrown. The form's party size is
   converted once at the boundary (1–2 digits → number, anything else unchanged) and
   `validatePartySize` decides.
-- **Cancel** (#14): the entry is looked up by id **and** `guest_id = session` (a malformed or
-  foreign id is `not_found`). The form also sends `expectedStatus`, the status the guest was
-  shown: if it is a valid status and differs from the row, the result is `conflict`; then the
-  domain `transition` and the compare-and-set run as usual. So `invalid_transition` comes back
-  only when `expectedStatus` is absent or equal to the row's status, and a lost race is
-  `conflict` in every order. The token can only turn a would-be success into `conflict`; it is
-  never an authorization input.
+- **Cancel** (#14): the entry is looked up by id **and** `guest_id = session` **and** this
+  restaurant (a malformed or foreign id is `not_found`). The form also sends `expectedStatus`, the
+  status the guest was shown: if it is a valid status and differs from the row, the result is
+  `conflict`; then the domain `transition` and the compare-and-set run as usual. So
+  `invalid_transition` comes back only when `expectedStatus` is absent or equal to the row's status,
+  and a lost race is `conflict` in every order. The token can only turn a would-be success into
+  `conflict`; it is never an authorization input.
 - **Actions** (#14): every guest server action calls `requireGuest` first, before anything else
   runs, so the 401 / 403 answer (PRD §6.2) never depends on configuration; then
-  `restaurantTimeZone()`, before any service call. It takes the guest id from the session, and calls `refresh()` after every service call (success or error), so a
-  refused join or cancel re-renders the page with the guest's current entry.
+  `restaurantTimeZone()`, before any service call. It takes the guest id from the session and
+  calls `refresh()` after every service call (success or error), so a refused join or cancel
+  re-renders the page with the guest's current entry.
 - **Restaurant time zone** (`src/lib/queue-service/time-zone.ts`, #14): `restaurantTimeZone()`
   reads `RESTAURANT_TIME_ZONE` and throws an error naming the variable when it is missing, empty,
   or not accepted by `Intl.DateTimeFormat`; the message never repeats the value. Pages and
@@ -239,8 +240,8 @@ The owner-approved guest design (#14) defines tokens that the staff page (#15) r
 
 - **v6 (#14 review follow-ups):** §2.3 "Actions" runs `requireGuest` before
   `restaurantTimeZone()`, the time-zone error never repeats the value, and pages await
-  `connection()` before `auth()`; §2.5 `StatusAnnouncer` also announces the outcome (owner's
-  decision) and empties itself otherwise.
+  `connection()` before `auth()`; §2.3 "Cancel" also scopes the lookup to the restaurant; §2.5
+  `StatusAnnouncer` also announces the outcome (owner's decision) and empties itself otherwise.
 - **v5 (#14):** §2.3 records the guest join (the `23505` handling), cancel (session-scoped lookup
   and the `expectedStatus` rule), the actions' `requireGuest` and `refresh()`, and the shared
   restaurant time-zone reader; new §2.5 records the design tokens, surfaces, font, and shared UI

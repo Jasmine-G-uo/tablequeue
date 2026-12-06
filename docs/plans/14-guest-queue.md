@@ -811,7 +811,8 @@ Other commits (not TDD steps):
 
 Sources: the partner's four non-blocking review comments on PR #23 (two are in scope here; the
 `guestStatus` full-day load and the compare-and-set by id only get a reply, no change) and three
-things seen while driving the guest flow with Playwright. `origin/main` (with #13) is merged in
+things the partner noticed while running the guest flow (items 3–5). Items 6–8 were found in the
+final checks below. `origin/main` (with #13) is merged in
 `58d92be`, without conflicts; `npx npm@11.19.1 ci` left the lockfile unchanged.
 
 ### Findings
@@ -928,3 +929,40 @@ its own red/green pair after the clear step.
 - **Integration flake.** One `test:integration` run while preparing item 5 failed five tests in
   files this work does not touch (sign-in, registration, join); the rerun passed 69/69. Same
   cause as the follow-up below: the shared `tablequeue_test` database.
+
+### Final checks (Phase 2) and what they found
+
+- **Browser walk** (Playwright driving Chrome, 375 px and 1280 px, in `next dev` and in
+  `next build && next start`, on a throwaway local database): register, sign in again, a refused
+  join (`abc`, `21`, and a second tab's join → `already_in_queue`), waiting with 3, 2, 1 parties
+  ahead and "You're next.", called, seated, skipped, another guest leaving, leaving from waiting
+  and from called, a stale Leave (`conflict`), sign-out and the sign-in redirect. Staff actions
+  (#15 is not built) were applied as the same compare-and-set `UPDATE`s. After every change the
+  `role="status"` region held the expected text: empty while waiting, the called message, then
+  the outcome. Browser console and both server logs: no errors or warnings. Screenshots, logs,
+  and the script are in the HW5 evidence folder outside the repo (`hw5-evidence/14-final-review/`).
+- **6. Refused-Leave message lost (the walk).** A stale Leave correctly answered `conflict`, but
+  the refresh after it swapped the waiting screen for the called one, and the message lived in
+  the waiting screen's form, so it never showed in the real app; the reverse case kept an old
+  entry's message on a new active entry. `ActiveEntry`, keyed by the entry id, now owns the Leave
+  result: red `a01e36d`, green `cc21743` (without the key, the new-entry test fails).
+- **7. Cancel lookup not scoped to the restaurant** (`security-reviewer`, non-blocking): red
+  `962b4f1`, green `d311405`.
+- **8. Client state across a change of guest in one tab** (`security-reviewer`, non-blocking: a
+  shared device, another tab signs in as someone else, the poll re-renders): the view is keyed by
+  the session's guest. Red `9575cc2`, green `da9e217` (which also fixes the page's guard
+  comment, a `/review-pr` nit).
+- **`/review-pr`** (a fresh session that did not write the PR, on the local head `cc21743`):
+  approve, 0 blocking, 5 non-blocking. The two comment fixes are in `da9e217` and `220c803`;
+  the plan records and the long line in plan.md are fixed here; the PR body is rewritten before
+  the push. The remaining item goes to the owner's VoiceOver check: in the stale-Leave case the
+  `role="alert"` conflict message and the polite status region ("Your table is ready…") change
+  in the same render, and some screen readers drop the polite one.
+- **`security-reviewer`**: no blocking findings; items 7 and 8 above, and the compare-and-set
+  by id only (out of scope: a reply, no change).
+- **Flakiness:** unit and integration suites run serially (`--maxWorkers=1`) and in parallel,
+  each also under CPU load (16 busy processes on 8 cores): all pass (unit 382, integration 69,
+  before items 7–8). Two integration runs failed in files this work does not touch while another
+  worktree was running its suite on the shared `tablequeue_test`; seen live in
+  `pg_stat_activity`. Later runs used this worktree's own test database through
+  `TEST_DATABASE_URL` (the follow-up below, now seen twice).
