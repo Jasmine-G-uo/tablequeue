@@ -425,3 +425,149 @@ profile for staff):
    contains `&sslmode=require&` is untouched), and keys match case-sensitively as in pg. TLS
    behaviour is unchanged today (certificate and host name verified) and stays that way when
    pg 9 gives `require` libpq's weaker meaning. A URL with `uselibpqcompat=true` is left alone.
+
+## Follow-ups (partner review of PR #24, after merge)
+
+Branch `chore/16-followups`. The PR says `Part of #16`. These items come from the partner's second
+review (Approve, three non-blocking suggestions), not from the issue's acceptance criteria, so the
+items below are the spec. There is no `it.todo` commit; each item is built red → green from the
+tests listed here.
+
+### F1. Bound the wait for the migration lock
+
+**Problem.** `migrate()` calls `pg_advisory_lock(6983016)`, which waits with no limit. A stuck
+manual `npm run db:migrate` (or a half-open session that PostgreSQL has not noticed yet) would
+hold every later deploy until Vercel's build time limit, with no message.
+
+**Method: `lock_timeout` for that one statement.** Before the lock,
+`SELECT set_config('lock_timeout', $1, false)` (parameterized; `SET` cannot take a bind
+parameter); after the lock, `RESET lock_timeout`, so the bound never applies to the migrations
+themselves (a migration that briefly waits for the app's open transactions is not cut off).
+
+- **Docs (PostgreSQL 17, §19.11.1):** `lock_timeout` aborts "any statement that waits longer than
+  the specified amount of time while attempting to acquire a lock on a table, index, row, or
+  other database object", and "the limit applies both to explicit locking requests … and to
+  implicitly-acquired locks". §13.3.5 says advisory locks are listed in `pg_locks` "like all
+  locks in PostgreSQL" and share the regular lock table. The docs do not name advisory locks in
+  the `lock_timeout` entry, so this was checked by hand on the local `postgres:17` (same image
+  as CI): with one session holding `pg_advisory_lock(42)`, another session's
+  `SET lock_timeout = '1s'; SELECT pg_advisory_lock(42)` failed after 1 s with
+  `ERROR 55P03: canceling statement due to lock timeout` (`lock_not_available`). The new
+  integration test pins this on every CI run.
+- **Not chosen:** `pg_try_advisory_lock` in a retry loop (client-side timers and more code for
+  the same result); `statement_timeout` (would also cut off a slow statement that is not
+  waiting for a lock).
+- **Bound:** 60 s by default. Our migrations take seconds, so a legitimate concurrent run
+  finishes well inside it, and a stuck one costs a deploy one minute instead of the build limit.
+  `migrate(url, { lockTimeoutMs })` overrides it so tests can use ~200 ms. Not configurable by
+  env var (no need).
+- **Error** (only for `55P03` from the lock statement; anything else is rethrown unchanged):
+  `migrate: gave up after 60 s waiting for the migration lock: another db:migrate is still
+running on this database. Let it finish (or end it), then redeploy.` The delay in the text
+  follows `lockTimeoutMs`.
+- **Operational note** (added to "Operational notes"): to find a stuck holder, in the Neon SQL
+  editor `SELECT pid, state, query_start FROM pg_stat_activity WHERE pid IN (SELECT pid FROM
+pg_locks WHERE locktype = 'advisory' AND objid = 6983016);`, then
+  `SELECT pg_terminate_backend(<pid>);` (owner only).
+
+**Tests** (`scripts/migrate.integration.test.ts`, each on its own throwaway schema):
+
+1. "gives up with a clear error when another session holds the migration lock longer than the
+   bound": a pool client holds `pg_advisory_lock(MIGRATION_LOCK_ID)`;
+   `migrate(url, { lockTimeoutMs: 200 })` must reject with `/waiting for the migration lock/`
+   within 3 s (raced against a 3 s timer so the red shows a clear assertion, not a hang); then
+   the holder unlocks and the test awaits the run before cleanup. **Expected red:** the race
+   resolves with the timer's value ("still waiting"), because the lock wait is unbounded today.
+2. "the bound applies only to the migration lock, not to the migrations": migrate a schema once,
+   then a second session holds `LOCK TABLE <schema>.schema_migrations IN ACCESS EXCLUSIVE MODE`
+   in an open transaction and commits after 600 ms; `migrate(url, { lockTimeoutMs: 200 })` must
+   resolve. **Expected red** after a minimal green for test 1 that sets the timeout without
+   resetting it: `55P03` on `SELECT name FROM schema_migrations`. Green adds the `RESET`.
+
+The existing race test (two runs at once, each file applied once) stays and must still pass.
+
+### F2. Redact credentials before printing an error to the build log
+
+**Problem.** The CLI prints `error.message` from `migrationTarget()` / `migrate()` straight to
+the build log. pg's connect and SQL errors name only the host today, but nothing pins that.
+
+**Method.** The CLI entry moves into an exported
+`main(env, { run = migrate, log = console.log, error = console.error })` that returns the exit
+code (`process.exitCode = await main(process.env)` under the existing entry check). Its `catch`
+prints `redact(error.message)`, a private helper that replaces:
+
+- the userinfo of any `scheme://user:password@` (or `scheme://user@`, `scheme://:password@`)
+  with `[redacted]@`, keeping the scheme and host so the log stays useful; it matches up to the
+  last `@` before whitespace, so an unencoded `/` or `:` in the password is still covered;
+- the value of any `password=…` key/value pair, case-insensitive and also inside `PGPASSWORD=…`
+  or a query string (`?password=…&x=1` keeps `&x=1`), quoted (`password='a b'`) or unquoted,
+  with `password=[redacted]`.
+
+Not covered (stated, not guessed at): a password with unquoted spaces, or JSON-style
+`"password": "…"`. Neither form reaches this code (URLs come from Neon or `.env.local`).
+
+**Supporting change (own `chore(db)` commit before the reds, behavior unchanged):** export
+`MIGRATION_LOCK_ID`, accept `lockTimeoutMs` in `migrate`'s options without using it yet, and
+extract `main()` (exit code, `log`, `error`, `run` injectable). Existing tests stay green.
+
+**Tests** (`scripts/migrate.test.ts`, unit, through `main()` with a fake `run` that rejects):
+
+1. "prints a failed run's error without the user or password of any connection URL in it":
+   `postgresql://owner:s3cret-pw@ep-example-123.us-east-1.aws.neon.tech/neondb` (also two URLs
+   in one message, and `postgres://:s3cret-pw@…`) → output has no `s3cret-pw` / `owner`, still
+   has the host, and `main` returns 1.
+2. "prints a failed run's error without the value of a password=… pair": `password=s3cret-pw`,
+   `password = 's3cret pw'`, `PGPASSWORD=s3cret-pw`, `…?sslmode=require&password=s3cret-pw&x=1`.
+3. "leaves an error without credentials unchanged": e.g.
+   `migration 003_example.sql failed: relation "users" already exists`.
+   **Expected first-run pass** (no redaction is today's behavior); mutant: a redaction that
+   always returns `"[redacted]"` must fail it. Committed as `pin` per `first-run-pass.md`.
+
+**Expected red** for 1 and 2: the printed message still contains `s3cret-pw`.
+
+### F3. Also require `VERCEL_GIT_COMMIT_REF === "main"` for production? Recommendation: no
+
+Evaluated against Vercel's docs (system environment variables, promoting a deployment, CLI
+`deploy` / `redeploy` / `promote`, Git settings):
+
+- `VERCEL_GIT_COMMIT_REF` is "the git branch of the commit the deployment was triggered by".
+  **Promoting a preview deployment to production** is a documented flow that runs "a complete
+  rebuild" as a new production deployment. That build is a real production deploy of a
+  feature-branch commit, so its ref would not be `main` and the check would fail it. (The docs
+  do not state the ref of a promoted build; this is inferred from the variable's definition, and
+  the risk is that it blocks production.)
+- **CLI production deploys** (`vercel --prod`) read Git metadata from the local checkout; a
+  detached HEAD or a checkout without Git metadata "can lack the branch association", so the
+  ref may be empty or another branch.
+- **The production branch is a setting** (Project Settings → Environments → Branch Tracking).
+  Hard-coding `main` would fail every production build the day it changes.
+- Redeploys and staged production builds (auto-assign domains off, promoted later without a
+  rebuild) keep whatever ref they were built with; Instant Rollback does not rebuild, so the
+  check never runs there.
+- **Security value is low.** The concern is a user-defined `VERCEL_ENV=production` scoped to
+  Preview. `VERCEL_*` names are not on Vercel's reserved list, so `VERCEL_GIT_COMMIT_REF` can be
+  user-defined in exactly the same way: the check adds no independent signal against the same
+  misconfiguration. Anyone who can add project variables can also change the build command.
+- Failing closed here does not protect data, it only blocks production deploys that are
+  legitimate.
+
+**Instead:** no code change. Add an owner step: in Vercel → Settings → Environment Variables,
+confirm no custom variable named `VERCEL_ENV` (or any `VERCEL_*`) exists; record it in the
+"Owner steps" list and in AD-9 as a rule ("never define `VERCEL_*` variables in the project").
+Only if reviewer B disagrees and shows it cannot break real production deploys is this built.
+
+### Commit sequence
+
+1. `docs(plan): plan the #16 follow-ups (#16)` (this section).
+2. `chore(db): export the lock id and a testable CLI entry for migrate (#16)`.
+3. `test(db): [red] give up waiting for the migration lock after a bound (#16)` →
+   `feat(db): [green] bound the migration lock wait with lock_timeout (#16)`.
+4. `test(db): [red] keep the lock bound off the migrations themselves (#16)` →
+   `feat(db): [green] reset lock_timeout once the migration lock is held (#16)`.
+5. `test(db): [red] redact connection-URL credentials from printed errors (#16)` →
+   `feat(db): [green] …`; then the `password=` red → green; then the `pin` commit for F2 test 3.
+6. `docs(plan): …` (operational note, F3 owner step, AD-9 line, commit table).
+
+Self-check before every commit, plus `npm run test:integration` (this touches the database).
+Integration tests need `TEST_DATABASE_URL`; this worktree has no `.env.local`, so they run with
+the public local value from `.env.example` passed inline, if approved.
