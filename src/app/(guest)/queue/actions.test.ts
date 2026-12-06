@@ -167,5 +167,22 @@ describe("guest queue actions", () => {
       expect(cancelEntry).not.toHaveBeenCalled();
       expect(refresh).not.toHaveBeenCalled();
     });
+
+    // Partner review of #23: the denial (PRD §6.2) must not depend on the deployment's settings.
+    it.each(actions)(
+      "%s still answers a visitor with 401 and staff with 403 when RESTAURANT_TIME_ZONE is not set",
+      async (_name, run) => {
+        vi.stubEnv("RESTAURANT_TIME_ZONE", undefined);
+
+        auth.mockResolvedValue(null);
+        expect(await run()).toEqual({ status: 401, body: { code: "unauthenticated" } });
+        auth.mockResolvedValue({ user: { id: GUEST_ID, role: "staff" } });
+        expect(await run()).toEqual({ status: 403, body: { code: "forbidden" } });
+
+        expect(joinQueue).not.toHaveBeenCalled();
+        expect(cancelEntry).not.toHaveBeenCalled();
+        expect(refresh).not.toHaveBeenCalled();
+      },
+    );
   });
 });

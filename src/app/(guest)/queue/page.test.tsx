@@ -120,5 +120,21 @@ describe("guest queue page", () => {
       expect(guestStatus).not.toHaveBeenCalled();
       expect(GuestQueueView).not.toHaveBeenCalled();
     });
+
+    // Partner review of #23: the denial (PRD §6.2) must not depend on the deployment's settings.
+    it.each([
+      ["a visitor who is not signed in", null, "/sign-in"],
+      ["staff", { user: { id: GUEST_ID, role: "staff" } }, "/forbidden"],
+    ])("still sends %s away when RESTAURANT_TIME_ZONE is not set", async (_who, session, url) => {
+      vi.stubEnv("RESTAURANT_TIME_ZONE", undefined);
+      auth.mockResolvedValue(session);
+      redirect.mockImplementation((to: string) => {
+        throw new Error(`NEXT_REDIRECT ${to}`);
+      });
+
+      await expect(renderGuestQueue()).rejects.toThrow(`NEXT_REDIRECT ${url}`);
+
+      expect(guestStatus).not.toHaveBeenCalled();
+    });
   });
 });
