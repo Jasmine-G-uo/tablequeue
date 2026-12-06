@@ -548,9 +548,13 @@ code; the entry keeps `process.exit(await main(process.env))`, so the exit stays
 - the userinfo of any `scheme://user:password@` (or `scheme://user@`, `scheme://:password@`)
   with `[redacted]@`, keeping the scheme and host so the log stays useful; it matches up to the
   last `@` before whitespace, so an unencoded `/` or `:` in the password is still covered. It
-  needs `://`, so a bare `owner@example.com` is left alone;
+  needs `://`, so a bare `owner@example.com` is left alone. A user given in the query string
+  instead (`?user=…` / `&user=…`) is redacted too (added after the pre-review gates);
 - the value of any `password=…` pair, case-insensitive (so `PGPASSWORD=…` too), with
-  `password=[redacted]`. A quoted value (`password='a b'`) ends at the closing quote. Inside a
+  `password=[redacted]`. A single- or double-quoted value (`password='a b'`,
+  `password="a b"`) ends at the closing quote, and a quote that never closes (a message cut off
+  mid-value) takes the rest of the message (double quotes and cut-off values added after the
+  pre-review gates). Inside a
   query string (`?password=` or `&password=`) an unquoted value ends at `&` or whitespace,
   because a literal `&` there would already have split the parameter (`…&password=s3cret&x=1`
   keeps `&x=1`). Anywhere else (libpq `key=value` form) an unquoted value ends only at
@@ -558,12 +562,15 @@ code; the entry keeps `process.exit(await main(process.env))`, so the exit stays
 
 Not covered (stated, not guessed at):
 
-- a password with unquoted spaces, or JSON-style `"password": "…"`. Neither form reaches this
-  code (URLs come from Neon or `.env.local`);
+- a password with unquoted spaces, or colon/JSON forms (`password: …`, `"password": "…"`).
+  None of these reaches this code (URLs come from Neon or `.env.local`);
+- a user in libpq `key=value` text (`user=…` without `?` or `&`): it is not part of a connection
+  URL, and C4's test keeps it on purpose;
 - an error that is not an `Error`, or whose message is empty (N4, left out by decision). A thrown
-  string prints `undefined`, a thrown `null` makes the `catch` itself throw (Node then prints
-  the `TypeError` and exits non-zero), and Node's `AggregateError` for a dual-stack
-  `ECONNREFUSED` prints an empty line. All of these still fail the build; they only print less.
+  string or `null` has no string `message`, so `redact` throws a `TypeError` inside the `catch`;
+  `main` rejects, and Node prints that `TypeError` (not the thrown value) and exits non-zero.
+  Node's `AggregateError` for a dual-stack `ECONNREFUSED` prints an empty line. All of these
+  still fail the build; they only print less.
   A thrown non-Error is not expected (`migrate()`, `migrationTarget()` and pg throw `Error`s),
   but an empty-message `AggregateError` can happen on Vercel: pg's connect raises one when every
   address of the host refuses the connection. The build log then shows an empty line after
@@ -572,11 +579,13 @@ Not covered (stated, not guessed at):
 **Tests** (`scripts/migrate.test.ts`, unit, through `main()` with a fake `run` that rejects):
 
 - **C3:** `postgresql://owner:s3cret-pw@ep-example-123.us-east-1.aws.neon.tech/neondb`; two
-  such URLs in one message separated by a space; and `postgres://:s3cret-pw@…` → output has no
+  such URLs in one message separated by a space; `postgres://:s3cret-pw@…`; a password with an
+  unencoded `/` and `:`; and `…/neondb?user=owner&password=s3cret-pw` → output has no
   `s3cret-pw` / `owner`, still has the host, and `main` returns 1.
 - **C4:** `password=s3cret-pw`, `password = 's3cret pw'`, `PGPASSWORD=s3cret-pw`,
-  `password=s3cret&pw host=x` (whole value redacted, `host=x` kept), and
-  `…?sslmode=require&password=s3cret-pw&x=1` (`&x=1` kept).
+  `password=s3cret&pw host=x` (whole value redacted, `host=x` kept),
+  `…?sslmode=require&password=s3cret-pw&x=1` (`&x=1` kept), `password="s3cret-a s3cret-b"`
+  (`host=example` kept), and a message cut off inside `password='s3cret-a s3cret-b`.
 - **C5:** one message that contains look-alikes of every rule, e.g.
   `migration 003_example.sql failed: column "password_hash" does not exist (owner@example.com, sslmode=require)`
   → printed exactly. **Expected first-run pass:** the test is written after the C3 and C4
@@ -698,11 +707,47 @@ Setup: `test(db)` descriptions `361674d`, `chore(db)` CLI entry and exports `97d
 | C3 No user or password of a connection URL   | `2892f5e` | `4cd09ce` |          |
 | C4 No value of a password=… pair             | `315a9d3` | `14154ce` |          |
 | C5 Error without credentials unchanged (pin) | `b2d3a65` | —         |          |
+| C4 double-quoted and cut-off values (gates)  | `e72b550` | `2ae6780` |          |
+| C3 `?user=` in a URL's query string (gates)  | `6ff643f` | `7dda53e` |          |
 
-No refactor commits: `redact` is two `replace` calls and the lock code is one guarded block, so
-nothing was worth simplifying. C5 passed on its first run as planned; the four mutants all
-failed it (pin commit body).
+Test-only follow-up from the gates: `d1541ee` (C2 times its table lock from when the run is
+queued, so a slow connect cannot make it pass without `RESET`; removing `RESET` still fails it;
+C1 and C2 release their clients in `finally`).
+
+No refactor commits: `redact` is three `replace` calls and the lock code is one guarded block,
+so nothing was worth simplifying. C5 passed on its first run as planned; the four mutants all
+failed it (pin commit body), and it still passes after the gate fixes.
 
 Self-check at the last commit: lint, format check, typecheck, `npm test` (276 passed),
 `npm run test:coverage` (276 passed, thresholds met), `npm run test:integration` (27 passed,
-public local `TEST_DATABASE_URL`).
+public local `TEST_DATABASE_URL`), `npm run build`. The shared local test database is also used
+by other worktrees; two full integration runs during this work failed in the auth throttle and
+registration tests while another run used it, and passed 27/27 when rerun alone.
+
+### Pre-review gate results
+
+Both gates ran on `0255aee` (local diff, no PR); outputs are saved unedited in
+`hw5-evidence/16-followups-review/`.
+
+- **security-reviewer:** no blocking findings. Taken: double-quoted and cut-off `password=`
+  values (fixed test-first, `e72b550` / `2ae6780`); the wrong "thrown string prints
+  `undefined`" note (corrected above). Not taken, recorded here: a no-op `error` listener on the
+  migrate `pg.Client` and a `String(…)` fallback in `main` (the fallback is N4, left out by
+  decision; the listener is outside C1–C5 and pg's connection errors name only the host);
+  colon-form passwords (listed under "Not covered"); the entry check
+  ``import.meta.url === `file://${process.argv[1]}` `` skips the CLI silently when the script
+  path needs URL encoding (a space, `%`, a symlink). That line predates this branch and Vercel's
+  path has none of those, so it is a suggested follow-up, not part of this PR.
+- **C.L.E.A.R. checklist:** Approve, no blocking findings. Taken: double quotes (same fix);
+  `?user=` in a URL's query string (fixed test-first, `6ff643f` / `7dda53e`); the "Not covered"
+  note; C2's timing and client release (`d1541ee`); owner step 5 belongs to this PR too (see
+  Delivery below). Accepted, recorded here: nothing checks that `migrate`'s default parameter
+  is `MIGRATION_LOCK_TIMEOUT_MS` (a mutant `lockTimeoutMs = 30_000` survives), because a real
+  test would wait 60 s; the constant itself is pinned at 60 000.
+
+### Delivery (follow-ups PR)
+
+- The PR says `Part of #16`, not `Closes #16`.
+- Owner step before merge: step 5 under "Owner steps" (no custom `VERCEL_*` variable in Vercel).
+  The PR body repeats it, because the list it sits in was written for PR #24.
+- No new environment variable, dependency, or migration.
