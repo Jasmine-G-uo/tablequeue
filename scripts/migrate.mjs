@@ -13,7 +13,7 @@ const migrationsDir = fileURLToPath(new URL("../db/migrations/", import.meta.url
 // Session-level advisory lock that serializes migration runs on one database (for example a
 // manual db:migrate during a Vercel build). Session locks need a direct connection, which is why
 // Vercel builds migrate through DATABASE_URL_UNPOOLED and never through PgBouncer.
-const MIGRATION_LOCK_ID = 6983016;
+export const MIGRATION_LOCK_ID = 6983016;
 
 /**
  * Lower-cased host without trailing dots or Neon's "-pooler" suffix, so a fully qualified name
@@ -105,6 +105,10 @@ export function migrationTarget(env) {
   return { url: withExplicitSslMode(url), description: `migrating ${host} (${environment})` };
 }
 
+/**
+ * @param {string} connectionString
+ * @param {{ log?: (line: string) => void, lockTimeoutMs?: number }} [options]
+ */
 export async function migrate(connectionString, { log = console.log } = {}) {
   if (!connectionString) throw new Error("migrate: no database URL given");
   const client = new pg.Client({ connectionString });
@@ -140,13 +144,29 @@ export async function migrate(connectionString, { log = console.log } = {}) {
   }
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+/**
+ * The migrate CLI: picks the target, logs it, runs the migrations, and prints a failure's message.
+ * Returns the process exit code. `run`, `log` and `error` are injectable for tests.
+ * @param {Record<string, string | undefined>} env
+ * @param {{
+ *   run?: (url: string, options: { log: (line: string) => void }) => Promise<void>,
+ *   log?: (line: string) => void,
+ *   error?: (line: string) => void,
+ * }} [deps]
+ * @returns {Promise<number>}
+ */
+export async function main(env, { run = migrate, log = console.log, error = console.error } = {}) {
   try {
-    const { url, description } = migrationTarget(process.env);
-    console.log(description);
-    await migrate(url);
-  } catch (error) {
-    console.error(error.message);
-    process.exit(1);
+    const { url, description } = migrationTarget(env);
+    log(description);
+    await run(url, { log });
+    return 0;
+  } catch (failure) {
+    error(failure.message);
+    return 1;
   }
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) {
+  process.exit(await main(process.env));
 }
