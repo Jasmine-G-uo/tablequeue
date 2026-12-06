@@ -29,6 +29,31 @@ describe("StatusAnnouncer", () => {
       expect(region).toHaveTextContent(MESSAGE);
     });
 
+    // Seen in the browser during the partner's review of #23: the region kept "Your table is
+    // ready" after the entry was final, so a screen reader still read it.
+    it.each(["seated", "skipped", "cancelled"])(
+      "stops holding the called message once the status changes from called to %s",
+      (final) => {
+        const { rerender } = render(<StatusAnnouncer status="waiting" calledMessage={MESSAGE} />);
+        const region = screen.getByRole("status");
+        rerender(<StatusAnnouncer status="called" calledMessage={MESSAGE} />);
+
+        rerender(<StatusAnnouncer status={final} calledMessage="" />);
+
+        expect(screen.getByRole("status")).toBe(region);
+        expect(region).not.toHaveTextContent(MESSAGE);
+      },
+    );
+
+    it("is empty again once the guest has no entry after being called", () => {
+      const { rerender } = render(<StatusAnnouncer status="waiting" calledMessage={MESSAGE} />);
+      rerender(<StatusAnnouncer status="called" calledMessage={MESSAGE} />);
+
+      rerender(<StatusAnnouncer status={null} calledMessage="" />);
+
+      expect(screen.getByRole("status")).toBeEmptyDOMElement();
+    });
+
     it("stays silent when a refresh brings the same waiting status again", () => {
       const { rerender } = render(<StatusAnnouncer status="waiting" calledMessage={MESSAGE} />);
 

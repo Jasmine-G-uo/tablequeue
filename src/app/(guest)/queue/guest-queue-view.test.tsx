@@ -147,6 +147,28 @@ describe("GuestQueueView", () => {
       expect(screen.queryByText(/Waiting, number/)).not.toBeInTheDocument();
     });
 
+    // Seen in the browser during the partner's review of #23: the live region still said "Your
+    // table is ready" after the guest was seated.
+    it("no longer holds the called announcement in its live region once a refresh brings the outcome", () => {
+      const waiting = entry({ number: 14 });
+      const { rerender } = renderView({ entry: waiting, partiesAhead: 0 });
+      const region = screen.getByRole("status");
+      for (const status of ["called", "seated"] as const) {
+        rerender(
+          <GuestQueueView
+            status={{ entry: { ...waiting, status }, partiesAhead: null }}
+            join={join}
+            cancel={cancel}
+            signOut={signOut}
+          />,
+        );
+      }
+
+      expect(screen.getByText(copy.outcome.seated)).toBeVisible();
+      expect(screen.getByRole("status")).toBe(region);
+      expect(region).not.toHaveTextContent(copy.calledAnnouncement(14));
+    });
+
     it("shows no outcome line when the guest has no entry today", () => {
       renderView({ entry: null, partiesAhead: null });
 
