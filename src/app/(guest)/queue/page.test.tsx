@@ -136,5 +136,16 @@ describe("guest queue page", () => {
 
       expect(guestStatus).not.toHaveBeenCalled();
     });
+
+    // The guard comes first, but the setting is still read before any query.
+    it("stops a signed-in guest with an error naming RESTAURANT_TIME_ZONE when it is not set, before any query", async () => {
+      vi.stubEnv("RESTAURANT_TIME_ZONE", undefined);
+      auth.mockResolvedValue({ user: { id: GUEST_ID, role: "guest" } });
+
+      await expect(renderGuestQueue()).rejects.toThrow("RESTAURANT_TIME_ZONE");
+
+      expect(guestStatus).not.toHaveBeenCalled();
+      expect(redirect).not.toHaveBeenCalled();
+    });
   });
 });
