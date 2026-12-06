@@ -146,6 +146,9 @@ export async function migrate(
         { cause: error },
       );
     }
+    // The bound is for the migration lock only: a migration may wait for the app's open
+    // transactions as long as it needs.
+    await client.query("RESET lock_timeout");
     await client.query(`CREATE TABLE IF NOT EXISTS schema_migrations (
       name text PRIMARY KEY,
       applied_at timestamptz NOT NULL DEFAULT now()
