@@ -178,6 +178,16 @@ export async function migrate(
 }
 
 /**
+ * Removes credentials from a message before it reaches the build log: the userinfo of any
+ * `scheme://user:password@` (up to the last "@" before whitespace, so an unencoded "/" or ":" in
+ * the password is covered too). The host stays, so the log is still useful.
+ * @param {string} text
+ */
+function redact(text) {
+  return text.replace(/([a-z][a-z0-9+.-]*:\/\/)\S*@/gi, "$1[redacted]@");
+}
+
+/**
  * The migrate CLI: picks the target, logs it, runs the migrations, and prints a failure's message.
  * Returns the process exit code. `run`, `log` and `error` are injectable for tests.
  * @param {Record<string, string | undefined>} env
@@ -195,7 +205,7 @@ export async function main(env, { run = migrate, log = console.log, error = cons
     await run(url, { log });
     return 0;
   } catch (failure) {
-    error(failure.message);
+    error(redact(failure.message));
     return 1;
   }
 }
