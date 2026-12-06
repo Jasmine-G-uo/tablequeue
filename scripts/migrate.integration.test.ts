@@ -55,13 +55,31 @@ describe("migrate: migration lock bound (PostgreSQL)", () => {
     for (const name of lockSchemas) await pool.query(`DROP SCHEMA IF EXISTS ${name} CASCADE`);
   });
 
+  /** Sessions waiting for (not holding) a lock on the given table. */
+  async function waitersOn(table: string): Promise<number> {
+    const { rows } = await pool.query<{ n: number }>(
+      "SELECT count(*)::int AS n FROM pg_locks WHERE NOT granted AND relation = $1::regclass",
+      [table],
+    );
+    return rows[0].n;
+  }
+
+  async function pollUntil(done: () => Promise<boolean>, what: string): Promise<void> {
+    for (let waited = 0; waited < 3000; waited += 20) {
+      if (await done()) return;
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    throw new Error(`timed out waiting until ${what}`);
+  }
+
   it("Migration gives up with a clear error when another session holds the migration lock longer than the bound (default 60 s).", async () => {
     const url = urlForSchema(await freshSchema());
     const holder = await pool.connect();
-    await holder.query("SELECT pg_advisory_lock($1)", [MIGRATION_LOCK_ID]);
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const run = migrate(url, { log: () => {}, lockTimeoutMs: 200 });
+    let run: Promise<void> | undefined;
     try {
+      await holder.query("SELECT pg_advisory_lock($1)", [MIGRATION_LOCK_ID]);
+      run = migrate(url, { log: () => {}, lockTimeoutMs: 200 });
       // Raced against a timer, so an unbounded wait fails the assertion instead of hanging.
       const stillWaiting = new Promise<string>((resolve) => {
         timer = setTimeout(() => resolve("still waiting"), 3000);
@@ -71,9 +89,9 @@ describe("migrate: migration lock bound (PostgreSQL)", () => {
       );
     } finally {
       clearTimeout(timer);
-      await holder.query("SELECT pg_advisory_unlock($1)", [MIGRATION_LOCK_ID]);
+      await holder.query("SELECT pg_advisory_unlock($1)", [MIGRATION_LOCK_ID]).catch(() => {});
       holder.release();
-      await run.catch(() => {}); // settled either way before the schema is dropped
+      await run?.catch(() => {}); // settled either way before the schema is dropped
     }
   }, 10_000);
 
@@ -81,19 +99,31 @@ describe("migrate: migration lock bound (PostgreSQL)", () => {
     const name = await freshSchema();
     const url = urlForSchema(name);
     await migrate(url, { log: () => {} }); // schema_migrations exists from here on
-    // Another session (think: the app mid-transaction) holds the table for 600 ms, longer than
-    // the 200 ms lock bound; the run must wait for it, not give up.
     const blocker = await pool.connect();
-    await blocker.query("BEGIN");
-    await blocker.query(`LOCK TABLE ${name}.schema_migrations IN ACCESS EXCLUSIVE MODE`);
-    const commitLater = new Promise((resolve) => setTimeout(resolve, 600)).then(() =>
-      blocker.query("COMMIT"),
-    );
+    let run: Promise<void> | undefined;
     try {
-      await expect(migrate(url, { log: () => {}, lockTimeoutMs: 200 })).resolves.toBeUndefined();
+      // Another session (think: the app mid-transaction) holds the table.
+      await blocker.query("BEGIN");
+      await blocker.query(`LOCK TABLE ${name}.schema_migrations IN ACCESS EXCLUSIVE MODE`);
+      let settled = false;
+      run = migrate(url, { log: () => {}, lockTimeoutMs: 200 });
+      run.then(
+        () => (settled = true),
+        () => (settled = true),
+      );
+      // Measure from the moment the run is queued behind the table lock, however long it took
+      // to connect and take the migration lock; then hold well past the 200 ms bound.
+      await pollUntil(
+        async () => settled || (await waitersOn(`${name}.schema_migrations`)) > 0,
+        "the run waits for schema_migrations",
+      );
+      await new Promise((resolve) => setTimeout(resolve, 600));
+      await blocker.query("COMMIT");
+      await expect(run).resolves.toBeUndefined();
     } finally {
-      await commitLater.catch(() => {});
+      await blocker.query("ROLLBACK").catch(() => {}); // only matters if a step above threw
       blocker.release();
+      await run?.catch(() => {});
     }
   }, 10_000);
 });
