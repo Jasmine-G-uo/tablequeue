@@ -418,5 +418,14 @@ describe("main: errors the migrate CLI prints to the build log", () => {
       for (const part of kept) expect(output).toContain(part);
     }
   });
-  it.todo("An error without credentials is printed unchanged.");
+  it("An error without credentials is printed unchanged.", async () => {
+    // Look-alikes of every redaction rule: an @ without ://, key=value pairs that are not a
+    // password, and a word that starts with "password" but is not followed by =.
+    const message =
+      'migration 003_example.sql failed: column "password_hash" does not exist ' +
+      "(owner@example.com, sslmode=require)";
+    const { code, output } = await printedFor(message);
+    expect(code).toBe(1);
+    expect(output).toBe(message);
+  });
 });
