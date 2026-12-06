@@ -381,6 +381,22 @@ describe("main: errors the migrate CLI prints to the build log", () => {
     return { code, output: lines.join("\n") };
   }
 
+  it("returns 0 and logs the target when the run succeeds", async () => {
+    const logged: string[] = [];
+    const printed: string[] = [];
+    const code = await main(
+      { DATABASE_URL: LOCAL },
+      {
+        run: async () => {},
+        log: (line) => logged.push(line),
+        error: (line) => printed.push(line),
+      },
+    );
+    expect(code).toBe(0);
+    expect(logged).toEqual(["migrating localhost (local)"]);
+    expect(printed).toEqual([]);
+  });
+
   it("A failed run's error is printed without the user or password of any connection URL.", async () => {
     const messages = [
       `connect failed for postgresql://owner:s3cret-pw@${EXAMPLE_HOST}/neondb`,
