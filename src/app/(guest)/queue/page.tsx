@@ -28,7 +28,7 @@ async function GuestQueue() {
   // crypto.getRandomValues(), which Next 16 rejects while prerendering (the App Shell render does
   // resolve headers()). connection() rather than io(): this must wait for a real request.
   await connection();
-  // Visitors go to sign-in, staff to /forbidden, before anything else runs (PRD §6.2).
+  // Visitors go to sign-in, staff to /forbidden, before any queue data is read (PRD §6.2).
   // The session is read once: the guard checks it, and the greeting uses its email.
   const session = await auth();
   const { id: guestId } = await guardPage(await requireGuest(async () => session), redirect);
@@ -41,7 +41,9 @@ async function GuestQueue() {
   return (
     <>
       <StatusPoller />
+      {/* Keyed by the guest: if another guest signs in on this device, no state carries over. */}
       <GuestQueueView
+        key={guestId}
         status={status}
         join={joinAction}
         cancel={cancelAction}
