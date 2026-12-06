@@ -387,6 +387,7 @@ describe("main: errors the migrate CLI prints to the build log", () => {
       `two URLs: postgresql://owner:s3cret-pw@${EXAMPLE_HOST}/neondb postgres://owner:s3cret-pw@${EXAMPLE_HOST}:5432/other`,
       `no user: postgres://:s3cret-pw@${EXAMPLE_HOST}/neondb`,
       `unencoded: postgres://owner:s3cret-pw/with:colon@${EXAMPLE_HOST}/neondb`,
+      `query string: postgresql://${EXAMPLE_HOST}/neondb?user=owner&password=s3cret-pw`,
     ];
     for (const message of messages) {
       const { code, output } = await printedFor(message);
