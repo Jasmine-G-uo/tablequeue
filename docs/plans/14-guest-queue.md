@@ -799,3 +799,81 @@ Other commits (not TDD steps):
   other's locks (the one timeout during criterion 12's red run). Give each worktree its own test
   database (for example a name derived from the branch), or take a PostgreSQL advisory lock in
   `test/integration-global-setup.ts` so runs queue instead of overlapping.
+
+## Review follow-ups (after the partner's approval at `f73ef47`)
+
+Sources: the partner's four non-blocking review comments on PR #23 (two are in scope here; the
+`guestStatus` full-day load and the compare-and-set by id only get a reply, no change) and three
+things seen while driving the guest flow with Playwright. `origin/main` (with #13) is merged in
+`58d92be`, without conflicts; `npx npm@11.19.1 ci` left the lockfile unchanged.
+
+### Findings
+
+1. **Time zone before the guard** (`actions.ts` `joinAction` and `cancelAction`, `page.tsx`
+   `GuestQueue`). Both read `restaurantTimeZone()` first, so with `RESTAURANT_TIME_ZONE` missing a
+   signed-out visitor gets a thrown error (500) instead of 401 or the sign-in redirect, and staff
+   get it instead of 403. That was a deliberate choice in "Restaurant time zone" above ("fail
+   loudly on every request"); PRD §6.2 wins: the denial answer must not depend on configuration.
+   A misconfigured deployment still fails loudly for every signed-in guest, and the zone is still
+   read before any query.
+2. **Error echoes the value** (`time-zone.ts`): `RESTAURANT_TIME_ZONE is not a valid time zone:
+<value>` puts raw configuration into logs and error pages (security.md: no secrets in logs;
+   a mistyped variable can hold anything). The message keeps the variable's name, drops the value,
+   and attaches no `cause` (the `Intl` `RangeError` message contains the value too).
+3. **Stale live region after the outcome** — real. Reproduced with a throwaway jsdom test
+   (`waiting → called → seated`: the region still holds the called message). Cause:
+   `StatusAnnouncer` sets the message only when the status changes **to** `called` and never
+   clears it, and it never remounts (by design), so after `seated`, `skipped`, `cancelled`, or the
+   join form, a screen-reader user who browses to the region (or a later page read) still hears
+   "Your table is ready…".
+4. **Prerender error on `/queue` in `next dev`** — real, every request, signed in or not:
+   `Error: Route "/queue": Next.js encountered the unstable value crypto.getRandomValues() while
+prerendering … Learn more: https://nextjs.org/docs/messages/blocking-prerender-crypto`, at
+   `<GuestQueue />`. Cause: with `partialPrefetching: true`, the App Shell render resolves
+   `headers()` and `cookies()` (Next docs, `02-guides/optimizing-prefetching.md` "Include session
+   data in the shell"). `auth()` awaits `headers()` and then runs Auth.js's session action, whose
+   `init` makes a new CSRF token with `randomString(32)` → `crypto.getRandomValues()`
+   (`@auth/core/lib/actions/callback/oauth/csrf-token.js`) whenever the request has no CSRF
+   cookie. Synchronous randomness inside a prerender is the error (`02-guides/building.md`). Fix
+   from the error's own `[dynamic]` option and `03-api-reference/04-functions/connection.md`:
+   `await connection()` before `auth()`. Checked with a temporary edit (reverted): the error is
+   gone on repeated requests and `/queue` still answers 200. The guest section is per request and
+   per guest anyway, so leaving it out of the App Shell loses nothing.
+5. **bcrypt tests time out at 5000 ms on a slower machine** (`password.test.ts`). bcryptjs is
+   pure JavaScript; one cost-12 hash takes ~220 ms here. "Salts each hash" does two hashes and
+   "verifies …" does one hash and two compares, so with the whole unit suite running in parallel
+   workers on a slower machine they pass Vitest's 5 s default. Not a bug in the code: the cost 12
+   is the point (the first test asserts `$2…$12$`).
+
+### Plan
+
+Test-first, one red (tests only) and one green (code only) per item; self-check before every
+commit plus `npm run test:integration` (auth is touched) and `npm run test:coverage` for greens.
+
+| #   | Red (tests only)                                                                                                                                                                                                                                                                                                                                                                   | Green (code only)                                                                                                                                                                                                   |
+| --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2   | `time-zone.test.ts`: for an invalid value (`Mars/Olympus`) the error names the variable and its message does not contain the value, and it has no `cause`. Expected red: the message contains `Mars/Olympus`                                                                                                                                                                       | The message becomes `RESTAURANT_TIME_ZONE is not a valid time zone` (no value)                                                                                                                                      |
+| 1   | `actions.test.ts` (Access `describe`): with `RESTAURANT_TIME_ZONE` unset, each action answers a signed-out visitor with 401 and staff with 403, and calls no service. `page.test.tsx`: with it unset, a signed-out visitor is redirected to `/sign-in` and staff to `/forbidden`. Expected red: `Error: RESTAURANT_TIME_ZONE is not set` thrown instead                            | Move `restaurantTimeZone()` after the guard (actions: after `requireGuest`; page: after `guardPage`), still before `new Date()` and the service call; comments updated                                              |
+| 1   | Pin (expected first-run pass after that green): a signed-in guest with the setting unset gets an error naming `RESTAURANT_TIME_ZONE`, and `joinQueue` / `cancelEntry` / `guestStatus` are not called. Mutants: (a) a `"UTC"` fallback when `restaurantTimeZone()` throws, in each action and in the page; (b) the service call moved before `restaurantTimeZone()` in `joinAction` | —                                                                                                                                                                                                                   |
+| 3   | `status-announcer.test.tsx`: after `waiting → called`, a change to `seated`, `skipped`, `cancelled`, or `null` empties the same region. `guest-queue-view.test.tsx`: rerender the view `called → seated` → the one region is empty. Expected red: the region still holds the called message                                                                                        | In `StatusAnnouncer`, a status change to anything other than `called` sets the message to `""`; the doc comment says so                                                                                             |
+| 4   | `page.test.tsx`: the page awaits `connection()` (mocked `next/server`) and calls it before `auth()` (`invocationCallOrder`). Expected red: `connection` not called                                                                                                                                                                                                                 | `await connection()` first in `GuestQueue`, with a comment naming the Auth.js CSRF token. Then check `next dev` by hand: no prerender error on `/queue`, signed out and signed in (log kept in the evidence folder) |
+| 5   | No red: not a behaviour change. `test(auth)`: the `describe` gets `{ timeout: BCRYPT_TEST_TIMEOUT_MS }` (30 000 ms, ~45× one hash here) with a comment on why                                                                                                                                                                                                                      | —                                                                                                                                                                                                                   |
+
+Rejected for 5: a lower bcrypt cost in tests (the first test asserts cost 12, and a test-only cost
+switch would be code that exists only for tests); a global `testTimeout` (it would also hide a
+slow or hanging test elsewhere); `--retry` (hides the cause).
+
+Then `docs(plan)`: plan.md §2.3 "Actions" (`requireGuest` first, then `restaurantTimeZone()`,
+before any service call) and "Restaurant time zone" (the error names the variable, never the
+value); the "Restaurant time zone" bullet above gets a note that the fail-loudly-for-everyone
+choice was reversed here; "For #15" gets: guard before the time zone, and `await connection()`
+before `auth()` in any page that reads the session. Then `next build`, `/review-pr` and the
+`security-reviewer` agent on the full #23 diff against `main`, outputs saved outside the repo.
+
+### Open question for the reviewer
+
+Item 3 could also **announce** the outcome (`copy.outcome[status]`) when the entry turns
+`seated` or `skipped` (PRD §6.4: "status changes are announced to screen readers"; US-03 names
+only the called change). The plan above only clears the region, which is the bug that was seen;
+announcing outcomes is new behaviour and new spoken copy for the owner to decide, so it is left
+out unless the reviewer rules otherwise.
