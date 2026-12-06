@@ -273,6 +273,10 @@ Before this PR merges:
    and commit it on this branch (or send it to the writer to commit).
 4. **Previews and Vercel Authentication:** turn Vercel Authentication off for previews (review
    decision 4).
+5. **No custom `VERCEL_*` variables** (follow-up F3): in Vercel → Settings → Environment
+   Variables, confirm that no variable named `VERCEL_ENV` (or any other `VERCEL_*` name) is
+   defined. The preview guard trusts the system `VERCEL_ENV`, and Vercel does not reserve those
+   names.
 
 After each PR merges (owner chore, Neon Free plan branch limit): in the Neon console, delete
 that PR's `preview/<git-branch>` branch. Deleting a preview branch is also how a preview
@@ -343,6 +347,12 @@ profile for staff):
 - **Reset a preview database** by deleting its Neon branch; the next deploy recreates it.
 - **Neon Free branch limit:** delete `preview/*` branches after their PR merges (owner chore
   above).
+- **A deploy fails with "gave up after 60 s waiting for the migration lock"** (follow-up F1):
+  another session still holds the migration lock, usually a manual `npm run db:migrate` that is
+  still running or hung. Let it finish and redeploy. To find a stuck holder, run this in the Neon
+  SQL editor on that branch:
+  `SELECT pid, state, query_start FROM pg_stat_activity WHERE pid IN (SELECT pid FROM pg_locks WHERE locktype = 'advisory' AND objid = 6983016 AND granted);`
+  The owner may then end it with `SELECT pg_terminate_backend(<pid>);` and redeploy.
 
 ### Delivery notes
 
@@ -673,3 +683,26 @@ gates the partner uses run on the local diff instead:
    applied: an empty-message `AggregateError` can happen on Vercel; C5's first-run reason is
    the C3/C4 rules, not today's code; C1's unit `describe` is not a second todo;
    `lockTimeoutMs` is capped at 2147483647; long line rewrapped.
+4. **Round 3: B3 (blocking):** a personal absolute path in the evidence location. Replaced with
+   `hw5-evidence/16-followups-review/` and folded into the unpushed commit; `git log -p
+main..HEAD` shows no personal absolute path. B approved the plan.
+
+### TDD commits (follow-ups)
+
+Setup: `test(db)` descriptions `361674d`, `chore(db)` CLI entry and exports `97df01c`.
+
+| Criterion                                    | Red       | Green     | Refactor |
+| -------------------------------------------- | --------- | --------- | -------- |
+| C1 Gives up after the bound (default 60 s)   | `4233822` | `24b775a` |          |
+| C2 Bound only for the migration lock         | `f76f67f` | `283d936` |          |
+| C3 No user or password of a connection URL   | `2892f5e` | `4cd09ce` |          |
+| C4 No value of a password=… pair             | `315a9d3` | `14154ce` |          |
+| C5 Error without credentials unchanged (pin) | `b2d3a65` | —         |          |
+
+No refactor commits: `redact` is two `replace` calls and the lock code is one guarded block, so
+nothing was worth simplifying. C5 passed on its first run as planned; the four mutants all
+failed it (pin commit body).
+
+Self-check at the last commit: lint, format check, typecheck, `npm test` (276 passed),
+`npm run test:coverage` (276 passed, thresholds met), `npm run test:integration` (27 passed,
+public local `TEST_DATABASE_URL`).

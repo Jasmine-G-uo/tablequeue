@@ -70,7 +70,11 @@ Each preview deployment gets a `preview/<git-branch>` Neon branch. Every Vercel 
 production refuses to migrate unless `PRODUCTION_DATABASE_HOST` is a bare host name that differs
 from both the migrate target host and the runtime `DATABASE_URL` host (a missing `DATABASE_URL`
 fails closed). Auth.js trusts the host through
-`VERCEL=1`, and `AUTH_URL` stays unset. Details: `docs/plans/16-deploy.md`.
+`VERCEL=1`, and `AUTH_URL` stays unset. A run waits at most 60 s for the migration lock
+(`lock_timeout`, only for that statement), and errors the migrate CLI prints have connection-URL
+userinfo and `password=` values redacted. The guard trusts the system `VERCEL_ENV`, so the project
+never defines its own `VERCEL_*` variables (Vercel does not reserve those names). Details:
+`docs/plans/16-deploy.md`.
 **Why:** the schema must never lag the code that is served, and unmerged code must never touch
 live data. Static Preview URLs point at production until Neon injects the branch's URL, so the
 guard fails closed.
