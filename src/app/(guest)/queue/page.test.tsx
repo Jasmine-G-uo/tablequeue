@@ -165,4 +165,22 @@ describe("guest queue page", () => {
       expect(connection.mock.invocationCallOrder[0]).toBeLessThan(auth.mock.invocationCallOrder[0]);
     });
   });
+
+  // security-reviewer on #23: on a shared device another tab can sign in as a different guest,
+  // and the next poll re-renders this page for them. Nothing the last guest typed or was told
+  // may stay in the view's client state, so the view is keyed by the session's user.
+  describe("session change", () => {
+    it("keys the view by the session guest, so a different guest gets a fresh view", async () => {
+      auth.mockResolvedValue({ user: { id: GUEST_ID, role: "guest" } });
+      guestStatus.mockResolvedValue({ entry: null, partiesAhead: null });
+      const shell = QueuePage() as ReactElement<{ children: ReactElement<object> }>;
+      const inner = shell.props.children;
+      const GuestQueue = inner.type as (props: object) => Promise<ReactElement>;
+
+      const tree = (await GuestQueue(inner.props)) as ReactElement<{ children: ReactElement[] }>;
+
+      const view = tree.props.children.find((child) => child.type === GuestQueueView);
+      expect(view?.key).toBe(GUEST_ID);
+    });
+  });
 });
