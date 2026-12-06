@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { connection } from "next/server";
 import { Suspense } from "react";
 import { signOutAction } from "@/app/(auth)/actions";
 import { auth } from "@/auth";
@@ -23,6 +24,10 @@ export default function QueuePage() {
 }
 
 async function GuestQueue() {
+  // Request time only, never a prerender: reading the session makes Auth.js mint a CSRF token with
+  // crypto.getRandomValues(), which Next 16 rejects while prerendering (the App Shell render does
+  // resolve headers()). connection() rather than io(): this must wait for a real request.
+  await connection();
   // Visitors go to sign-in, staff to /forbidden, before anything else runs (PRD §6.2).
   // The session is read once: the guard checks it, and the greeting uses its email.
   const session = await auth();
