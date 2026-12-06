@@ -264,6 +264,58 @@ describe("GuestQueueView", () => {
       },
     );
 
+    // Seen in the browser walk after the partner's review of #23: shown waiting, called by staff,
+    // then Leave -> conflict, and the refresh that follows swaps the screen to called, which
+    // dropped the message with the waiting screen's Leave form.
+    it("keeps the conflict message when the refresh after it brings the called screen", async () => {
+      cancel.mockResolvedValue({ status: 409, body: { code: "conflict" } });
+      const waiting = entry({ status: "waiting", number: 14 });
+      const { rerender } = renderView({ entry: waiting, partiesAhead: 0 });
+
+      await userEvent.click(screen.getByRole("button", { name: copy.leaveButton }));
+      await screen.findByText(copy.cancelRefused.conflict);
+      // What refresh() after the action does: the server renders the entry as it is now.
+      rerender(
+        <GuestQueueView
+          status={{ entry: { ...waiting, status: "called" }, partiesAhead: null }}
+          join={join}
+          cancel={cancel}
+          signOut={signOut}
+        />,
+      );
+
+      expect(screen.getByRole("heading", { name: copy.calledSentence })).toBeVisible();
+      const shown = screen.getByText(copy.cancelRefused.conflict);
+      expect(shown).toBeVisible();
+      expect(
+        shown.compareDocumentPosition(screen.getByRole("button", { name: copy.leaveButton })) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    });
+
+    // A second tab can cancel and join again between two polls, so the next refresh brings a
+    // new active entry straight after the old one.
+    it("drops a refused message when a refresh brings a new active entry", async () => {
+      cancel.mockResolvedValue({ status: 409, body: { code: "conflict" } });
+      const first = entry({ status: "waiting", number: 14 });
+      const { rerender } = renderView({ entry: first, partiesAhead: 0 });
+      await userEvent.click(screen.getByRole("button", { name: copy.leaveButton }));
+      await screen.findByText(copy.cancelRefused.conflict);
+
+      const next = entry({ id: "44444444-4444-4444-8444-444444444444", number: 15 });
+      rerender(
+        <GuestQueueView
+          status={{ entry: next, partiesAhead: 0 }}
+          join={join}
+          cancel={cancel}
+          signOut={signOut}
+        />,
+      );
+
+      expect(screen.getByText(copy.waitingFacts(15, 4))).toBeVisible();
+      expect(screen.queryByText(copy.cancelRefused.conflict)).not.toBeInTheDocument();
+    });
+
     it("shows no message before the guest tries to leave", () => {
       renderView({ entry: entry({ status: "waiting" }), partiesAhead: 1 });
 
