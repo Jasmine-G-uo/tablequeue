@@ -1,6 +1,6 @@
 import { inspect } from "node:util";
 import { describe, expect, it } from "vitest";
-import { MIGRATION_LOCK_TIMEOUT_MS, migrate, migrationTarget } from "./migrate.mjs";
+import { MIGRATION_LOCK_TIMEOUT_MS, main, migrate, migrationTarget } from "./migrate.mjs";
 
 const LOCAL = "postgres://tablequeue:tablequeue@localhost:5433/tablequeue";
 const PROD_DIRECT = "postgresql://owner:s3cret-pw@ep-prod-123.us-east-1.aws.neon.tech/neondb";
@@ -363,7 +363,38 @@ describe("Migration gives up with a clear error when another session holds the m
 });
 
 describe("main: errors the migrate CLI prints to the build log", () => {
-  it.todo("A failed run's error is printed without the user or password of any connection URL.");
+  const EXAMPLE_HOST = "ep-example-123.us-east-1.aws.neon.tech";
+
+  /** Runs the CLI with a migration that fails with `message`; returns what it printed. */
+  async function printedFor(message: string): Promise<{ code: number; output: string }> {
+    const lines: string[] = [];
+    const code = await main(
+      { DATABASE_URL: LOCAL },
+      {
+        run: async () => {
+          throw new Error(message);
+        },
+        log: () => {},
+        error: (line) => lines.push(line),
+      },
+    );
+    return { code, output: lines.join("\n") };
+  }
+
+  it("A failed run's error is printed without the user or password of any connection URL.", async () => {
+    const messages = [
+      `connect failed for postgresql://owner:s3cret-pw@${EXAMPLE_HOST}/neondb`,
+      `two URLs: postgresql://owner:s3cret-pw@${EXAMPLE_HOST}/neondb postgres://owner:s3cret-pw@${EXAMPLE_HOST}:5432/other`,
+      `no user: postgres://:s3cret-pw@${EXAMPLE_HOST}/neondb`,
+      `unencoded: postgres://owner:s3cret-pw/with:colon@${EXAMPLE_HOST}/neondb`,
+    ];
+    for (const message of messages) {
+      const { code, output } = await printedFor(message);
+      expect(code).toBe(1);
+      expect(output).not.toMatch(/s3cret-pw|owner/);
+      expect(output).toContain(EXAMPLE_HOST);
+    }
+  });
   it.todo("A failed run's error is printed without the value of any password=… pair.");
   it.todo("An error without credentials is printed unchanged.");
 });
