@@ -169,6 +169,32 @@ describe("GuestQueueView", () => {
       expect(region).not.toHaveTextContent(copy.calledAnnouncement(14));
     });
 
+    // PRD §6.4; the owner's decision in the #14 plan, Review follow-ups 3b: the live region says
+    // the outcome line the page shows, when a refresh or the guest's own cancel brings it.
+    it.each([
+      ["called", "seated"],
+      ["called", "skipped"],
+      ["called", "cancelled"],
+      ["waiting", "cancelled"],
+    ] as const)("announces the outcome when a refresh turns %s into %s", (from, final) => {
+      const waiting = entry({ number: 14 });
+      const { rerender } = renderView({ entry: waiting, partiesAhead: 0 });
+      const region = screen.getByRole("status");
+      for (const status of from === "called" ? (["called", final] as const) : [final]) {
+        rerender(
+          <GuestQueueView
+            status={{ entry: { ...waiting, status }, partiesAhead: null }}
+            join={join}
+            cancel={cancel}
+            signOut={signOut}
+          />,
+        );
+      }
+
+      expect(screen.getByRole("status")).toBe(region);
+      expect(region).toHaveTextContent(copy.outcome[final]);
+    });
+
     it("shows no outcome line when the guest has no entry today", () => {
       renderView({ entry: null, partiesAhead: null });
 
