@@ -405,6 +405,8 @@ describe("main: errors the migrate CLI prints to the build log", () => {
       ["connect failed: password = 's3cret pw' user=example", ["user=example"]],
       ["the shell had PGPASSWORD=s3cret-pw set", ["PGPASSWORD=", " set"]],
       ["libpq form: password=s3cret&pw host=example", ["host=example"]],
+      ['double quotes: password="s3cret-a s3cret-b" host=example', ["host=example"]],
+      ["cut off mid-value: password='s3cret-a s3cret-b", []],
       [
         `query string: postgresql://${EXAMPLE_HOST}/neondb?sslmode=require&password=s3cret-pw&x=1`,
         [EXAMPLE_HOST, "sslmode=require", "&x=1"],
