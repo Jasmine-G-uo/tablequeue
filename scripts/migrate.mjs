@@ -181,7 +181,7 @@ export async function migrate(
  * Removes credentials from a message before it reaches the build log:
  * - the userinfo of any `scheme://user:password@` (up to the last "@" before whitespace, so an
  *   unencoded "/" or ":" in the password is covered too). The host stays, so the log is still
- *   useful;
+ *   useful; a user given in the query string instead (`?user=…` / `&user=…`) is redacted too;
  * - the value of any `password=…` pair (also `PGPASSWORD=`). A single- or double-quoted value
  *   ends at its closing quote; a quote that never closes (a message cut off mid-value) takes the
  *   rest of the message. In a query string (`?password=` / `&password=`) an unquoted value ends
@@ -194,6 +194,7 @@ export async function migrate(
 function redact(text) {
   return text
     .replace(/([a-z][a-z0-9+.-]*:\/\/)\S*@/gi, "$1[redacted]@")
+    .replace(/([?&]user\s*=\s*)[^\s&]*/gi, "$1[redacted]")
     .replace(
       /([?&]?)(password\s*=\s*)('(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"|['"][\s\S]*|\S*)/gi,
       (_, separator, key, value) => {
