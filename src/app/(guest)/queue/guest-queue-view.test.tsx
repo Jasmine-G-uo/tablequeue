@@ -164,7 +164,10 @@ describe("GuestQueueView", () => {
         );
       }
 
-      expect(screen.getByText(copy.outcome.seated)).toBeVisible();
+      // The visible line, not the live region, which may say the same words.
+      expect(
+        screen.getByText(copy.outcome.seated, { ignore: '[role="status"], script, style' }),
+      ).toBeVisible();
       expect(screen.getByRole("status")).toBe(region);
       expect(region).not.toHaveTextContent(copy.calledAnnouncement(14));
     });
