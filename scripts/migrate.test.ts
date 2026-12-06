@@ -395,6 +395,28 @@ describe("main: errors the migrate CLI prints to the build log", () => {
       expect(output).toContain(EXAMPLE_HOST);
     }
   });
-  it.todo("A failed run's error is printed without the value of any password=… pair.");
+  it("A failed run's error is printed without the value of any password=… pair.", async () => {
+    // [message, parts that must survive]
+    const cases: [string, string[]][] = [
+      [
+        "connect failed: host=ep-example password=s3cret-pw dbname=neondb",
+        ["host=ep-example", "dbname=neondb"],
+      ],
+      ["connect failed: password = 's3cret pw' user=example", ["user=example"]],
+      ["the shell had PGPASSWORD=s3cret-pw set", ["PGPASSWORD=", " set"]],
+      ["libpq form: password=s3cret&pw host=example", ["host=example"]],
+      [
+        `query string: postgresql://${EXAMPLE_HOST}/neondb?sslmode=require&password=s3cret-pw&x=1`,
+        [EXAMPLE_HOST, "sslmode=require", "&x=1"],
+      ],
+    ];
+    for (const [message, kept] of cases) {
+      const { code, output } = await printedFor(message);
+      expect(code).toBe(1);
+      expect(output).not.toMatch(/s3cret/);
+      expect(output).toContain("[redacted]");
+      for (const part of kept) expect(output).toContain(part);
+    }
+  });
   it.todo("An error without credentials is printed unchanged.");
 });
