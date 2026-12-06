@@ -446,17 +446,16 @@ C1 and C2 have their todos in `scripts/migrate.integration.test.ts`; C1's unit p
 `scripts/migrate.test.ts` under a `describe` with the same text. C3–C5 are in
 `scripts/migrate.test.ts`.
 
-**Two plan-review nits go beyond the five texts** and are placed as follows; reviewer B or the
-owner decides whether that holds:
+**Two plan-review nits go beyond the five texts** (decided by the coordinator for B and the
+owner):
 
 - N2 (refuse `lockTimeoutMs` ≤ 0, because `lock_timeout = 0` means no limit) is part of **C1**:
   without it a caller can switch the bound off, so the run never gives up. Tested in C1's unit
   `describe`.
-- N4 (a thrown non-Error, or an `AggregateError` with an empty message, still prints) fits none
-  of the five texts. **Proposed:** the owner adds a sixth criterion, "A failed run's error is
-  still printed when it is not an Error or its message is empty." Without it, N4 is left out
-  and the CLI keeps printing `error.message` (the `process.exit(code)` part of N4 is kept
-  either way; it is no behavior change).
+- N4's fallback (a thrown non-Error, or an `AggregateError` with an empty message, still
+  prints) is **left out**: no sixth criterion. The CLI keeps printing `error.message`; see
+  "Not covered" under F2. N4's other part, keeping `process.exit(code)`, is kept (no behavior
+  change).
 
 ### F1. Bound the wait for the migration lock (C1, C2)
 
@@ -522,7 +521,7 @@ pg_locks WHERE locktype = 'advisory' AND objid = 6983016 AND granted);`, then
 
 The existing race test (two runs at once, each file applied once) stays and must still pass.
 
-### F2. Redact credentials before printing an error to the build log (C3–C5, and N4 if added)
+### F2. Redact credentials before printing an error to the build log (C3–C5)
 
 **Problem.** The CLI prints `error.message` from `migrationTarget()` / `migrate()` straight to
 the build log. pg's connect and SQL errors name only the host today, but nothing pins that.
@@ -530,10 +529,7 @@ the build log. pg's connect and SQL errors name only the host today, but nothing
 **Method.** The CLI entry moves into an exported
 `main(env, { run = migrate, log = console.log, error = console.error })` that returns the exit
 code; the entry keeps `process.exit(await main(process.env))`, so the exit stays explicit. Its
-`catch` prints `redact(text)`. `text` is `error.message`; only if the owner adds the N4
-criterion, it falls back, for an empty message, to the messages of `error.errors` joined with
-`"; "` (Node's `AggregateError` for a dual-stack `ECONNREFUSED`), or else to `String(error)` (a
-thrown non-Error). `redact` is a private helper that replaces:
+`catch` prints `redact(error.message)`. `redact` is a private helper that replaces:
 
 - the userinfo of any `scheme://user:password@` (or `scheme://user@`, `scheme://:password@`)
   with `[redacted]@`, keeping the scheme and host so the log stays useful; it matches up to the
@@ -546,8 +542,16 @@ thrown non-Error). `redact` is a private helper that replaces:
   keeps `&x=1`). Anywhere else (libpq `key=value` form) an unquoted value ends only at
   whitespace, so `password=ab&cd` is redacted whole.
 
-Not covered (stated, not guessed at): a password with unquoted spaces, or JSON-style
-`"password": "…"`. Neither form reaches this code (URLs come from Neon or `.env.local`).
+Not covered (stated, not guessed at):
+
+- a password with unquoted spaces, or JSON-style `"password": "…"`. Neither form reaches this
+  code (URLs come from Neon or `.env.local`);
+- an error that is not an `Error`, or whose message is empty (N4, left out by decision). A thrown
+  string prints `undefined`, a thrown `null` makes the `catch` itself throw (Node then prints
+  the `TypeError` and exits non-zero), and Node's `AggregateError` for a dual-stack
+  `ECONNREFUSED` prints an empty line. All of these still fail the build; they only print less.
+  `migrate()` and `migrationTarget()` throw `Error`s, and pg rejects with `Error`s, so none of
+  them is expected on the Vercel path.
 
 **Tests** (`scripts/migrate.test.ts`, unit, through `main()` with a fake `run` that rejects):
 
@@ -565,11 +569,6 @@ Not covered (stated, not guessed at): a password with unquoted spaces, or JSON-s
   mutants that must each fail it: (a) `redact` returns `"[redacted]"` for everything; (b) the
   userinfo rule without `://` (redacts `owner@`); (c) the pair rule for any `key=` (redacts
   `sslmode=require`); (d) the pair rule without `=` (matches `password_hash`).
-- **N4, only if the owner adds the criterion:** `run` rejects with the string
-  `"connection reset"` → prints `connection reset`; and with
-  `new AggregateError([new Error("connect ECONNREFUSED 127.0.0.1:5433")], "")` → prints
-  `connect ECONNREFUSED 127.0.0.1:5433`; both return 1. **Expected red:** prints `undefined`
-  for the string and an empty line for the `AggregateError`.
 
 **Expected red** for C3 and C4: the printed message still contains `s3cret-pw`.
 
@@ -615,7 +614,7 @@ Reviewer B agreed (plan review).
 ### Commit sequence
 
 1. `docs(plan): plan the #16 follow-ups (#16)` (this section, revised after plan review).
-2. `test(db): add follow-up test descriptions from issue (#16)`: C1–C5 (and N4 if added) as
+2. `test(db): add follow-up test descriptions from issue (#16)`: C1–C5 as
    `it.todo`, unchanged, checked with `grep -F` against the issue text.
 3. `chore(db): export the lock id and a testable CLI entry for migrate (#16)`.
 4. C1: `test(db): [red] give up waiting for the migration lock after a bound (#16)` →
@@ -626,8 +625,7 @@ Reviewer B agreed (plan review).
    `feat(db): [green] …`; C4: the same for the `password=` rule.
 7. C5: `test(db): pin unchanged errors without credentials, passes on first run (#16)`, with
    each mutant and its failure in the body.
-8. N4 (only if added): red → green for the fallback text.
-9. `docs(plan): …` (operational note, F3 owner step, AD-9 line, commit table).
+8. `docs(plan): …` (operational note, F3 owner step, AD-9 line, commit table).
 
 Self-check before every commit, plus `npm run test:integration` (this touches the database).
 This worktree has no `.env.local`, so integration tests run with the public local
@@ -639,6 +637,6 @@ This worktree has no `.env.local`, so integration tests run with the public loca
    and `/tdd-issue`. Fixed: the owner added C1–C5 to issue #16, and the todos come first.
 2. **Nits applied:** `AND granted` in the operational query; `lockTimeoutMs` ≤ 0 refused (part
    of C1); C1's holder is released in `finally` and the timer cleared; the entry keeps
-   `process.exit(code)`; the non-Error / empty-message fallback waits for a sixth criterion;
+   `process.exit(code)`; the non-Error / empty-message fallback is left out (no sixth criterion; listed under "Not covered");
    an unquoted `password=` value stops at `&` only inside a query string; the two URLs in C3 are
    separated by a space; C5 explains why it passes first and lists over-broad mutants.
