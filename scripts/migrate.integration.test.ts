@@ -77,5 +77,23 @@ describe("migrate: migration lock bound (PostgreSQL)", () => {
     }
   }, 10_000);
 
-  it.todo("The lock bound applies only to the migration lock, not to the migrations themselves.");
+  it("The lock bound applies only to the migration lock, not to the migrations themselves.", async () => {
+    const name = await freshSchema();
+    const url = urlForSchema(name);
+    await migrate(url, { log: () => {} }); // schema_migrations exists from here on
+    // Another session (think: the app mid-transaction) holds the table for 600 ms, longer than
+    // the 200 ms lock bound; the run must wait for it, not give up.
+    const blocker = await pool.connect();
+    await blocker.query("BEGIN");
+    await blocker.query(`LOCK TABLE ${name}.schema_migrations IN ACCESS EXCLUSIVE MODE`);
+    const commitLater = new Promise((resolve) => setTimeout(resolve, 600)).then(() =>
+      blocker.query("COMMIT"),
+    );
+    try {
+      await expect(migrate(url, { log: () => {}, lockTimeoutMs: 200 })).resolves.toBeUndefined();
+    } finally {
+      await commitLater.catch(() => {});
+      blocker.release();
+    }
+  }, 10_000);
 });
