@@ -41,3 +41,10 @@ describe("migrate (PostgreSQL)", () => {
     expect(rows.map((r) => r.name)).toEqual(files);
   });
 });
+
+describe("migrate: migration lock bound (PostgreSQL)", () => {
+  it.todo(
+    "Migration gives up with a clear error when another session holds the migration lock longer than the bound (default 60 s).",
+  );
+  it.todo("The lock bound applies only to the migration lock, not to the migrations themselves.");
+});

@@ -341,3 +341,9 @@ describe("migrationTarget: a URL that does not parse is refused without its valu
     }
   });
 });
+
+describe("main: errors the migrate CLI prints to the build log", () => {
+  it.todo("A failed run's error is printed without the user or password of any connection URL.");
+  it.todo("A failed run's error is printed without the value of any password=… pair.");
+  it.todo("An error without credentials is printed unchanged.");
+});
