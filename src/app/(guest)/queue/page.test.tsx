@@ -4,6 +4,7 @@ import type { ReactElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const auth = vi.fn();
+const connection = vi.fn();
 const guestStatus = vi.fn();
 const joinAction = vi.fn();
 const cancelAction = vi.fn();
@@ -16,6 +17,7 @@ const redirect = vi.fn((url: string) => {
   throw new Error(`NEXT_REDIRECT ${url}`);
 });
 vi.mock("next/navigation", () => ({ redirect }));
+vi.mock("next/server", () => ({ connection }));
 vi.mock("@/auth", () => ({ auth }));
 vi.mock("@/lib/db/pool", () => ({ getPool: () => pool }));
 vi.mock("@/lib/queue-service/guest", () => ({ guestStatus }));
@@ -146,6 +148,21 @@ describe("guest queue page", () => {
 
       expect(guestStatus).not.toHaveBeenCalled();
       expect(redirect).not.toHaveBeenCalled();
+    });
+  });
+
+  // Partner's run of #23 in `next dev`: Auth.js mints a CSRF token with crypto.getRandomValues()
+  // while the session is read, which Next 16 rejects inside a prerender. No criterion names
+  // prerendering; the evidence is the dev-server log, and this pins the order that fixes it.
+  describe("prerendering", () => {
+    it("keeps the guest section out of every prerender: connection() before the session is read", async () => {
+      auth.mockResolvedValue({ user: { id: GUEST_ID, role: "guest" } });
+      guestStatus.mockResolvedValue({ entry: null, partiesAhead: null });
+
+      await renderGuestQueue();
+
+      expect(connection).toHaveBeenCalledOnce();
+      expect(connection.mock.invocationCallOrder[0]).toBeLessThan(auth.mock.invocationCallOrder[0]);
     });
   });
 });
