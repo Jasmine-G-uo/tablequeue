@@ -509,6 +509,36 @@ describe("guest queue service (PostgreSQL)", () => {
       expect(result).toEqual({ ok: false, error: { code: "not_found" } });
       expect(await loadQueue(pool, RESTAURANT_ID, DAY)).toEqual([own]);
     });
+
+    // security-reviewer on #23: every guest query is scoped to this deployment's restaurant
+    // (AD-2), as the join and status reads already are.
+    it("answers the guest's own entry at another restaurant with not_found and leaves it unchanged", async () => {
+      const OTHER_RESTAURANT = "99999999-9999-4999-8999-999999999999";
+      const guestId = await insertGuest(pool);
+      const own = await insertEntry(pool, {
+        guestId,
+        serviceDay: DAY,
+        number: 1,
+        status: "waiting",
+      });
+      await pool.query("UPDATE queue_entries SET restaurant_id = $1 WHERE id = $2", [
+        OTHER_RESTAURANT,
+        own.id,
+      ]);
+
+      const result = await cancelEntry(pool, {
+        guestId,
+        entryId: own.id,
+        expectedStatus: "waiting",
+        now: T2,
+        serviceDay: DAY,
+      });
+
+      expect(result).toEqual({ ok: false, error: { code: "not_found" } });
+      expect(await loadQueue(pool, OTHER_RESTAURANT, DAY)).toEqual([
+        { ...own, restaurantId: OTHER_RESTAURANT },
+      ]);
+    });
   });
   describe("**Cancel race:** If staff seat or skip the entry at the same moment the guest cancels it, exactly one succeeds and the other fails with `conflict`.", () => {
     // The staff side is the #9 compare-and-set helper, so this does not wait for #15 (Delivery).
