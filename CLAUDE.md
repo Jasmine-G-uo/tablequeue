@@ -68,10 +68,12 @@ PR with AI disclosure → green CI → partner review → merge commit. Details 
 `testing.md`.
 
 - Build an issue test-first with `/tdd-issue <n>`, or `/tdd-issue <n> <k>` to stop after
-  criterion k (`.claude/skills/tdd-issue/`; it stops before push/PR). The read-only database MCP
-  is set up in `docs/claude/mcp.md`.
-- Review a PR with `/review-pr <n>` (C.L.E.A.R., posts only after the human confirms) in a
-  session that did not write it; it asks the read-only `security-reviewer` agent
+  criterion k (`.claude/skills/tdd-issue/`; it stops before push/PR). Two MCP servers are set up
+  in `docs/claude/mcp.md`: the read-only database (`tablequeue-db`) and a browser
+  (`playwright`), for walking a flow in the running app and writing the #17 end-to-end test.
+- Review a PR with `/review-pr <n>` (C.L.E.A.R., v2; posts only after the human confirms) in a
+  session that did not write it. It reads the PR head, not the working tree, builds on the
+  reviews already on the PR, and asks the read-only `security-reviewer` agent
   (`.claude/agents/`) for the Risk section. Hooks run on their own: Prettier formats each file
   you edit or write, and the Stop hook runs `npm test` and sends failures back once per turn
   (only reports after a `[red]` commit). CI adds an advisory AI review comment

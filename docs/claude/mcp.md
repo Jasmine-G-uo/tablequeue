@@ -1,8 +1,20 @@
+# MCP servers
+
+`.mcp.json` (project scope) registers two MCP servers for the whole team. A fresh clone needs only
+what each server connects to and a one-time approval per server.
+
+| Server          | What it gives Claude Code                              | Section                                         |
+| --------------- | ------------------------------------------------------ | ----------------------------------------------- |
+| `tablequeue-db` | Read-only SQL on the local PostgreSQL database (DBHub) | [Database MCP server](#database-mcp-server)     |
+| `playwright`    | A real browser it can drive (Playwright MCP)           | [Playwright MCP server](#playwright-mcp-server) |
+
+Both are added with `claude mcp add --scope project …`, never by editing `.mcp.json` by hand: the
+Edit tool is denied on that file (`.claude/settings.json`).
+
 # Database MCP server
 
 Claude Code can look at the local PostgreSQL database through a read-only MCP server named
-`tablequeue-db`. It is registered for the whole team in `.mcp.json` (project scope), so a fresh
-clone only needs the database running and a one-time approval.
+`tablequeue-db`.
 
 ## What and why
 
@@ -137,3 +149,131 @@ Troubleshooting:
 - **Outside the lockfile.** `npx` fetches DBHub from npm, so `npm audit` in CI does not cover it,
   and DBHub's own dependencies resolve within their version ranges at download time. Upgrading
   the pinned version is a deliberate, reviewed change.
+
+# Playwright MCP server
+
+Claude Code can open the app in a real browser, click through it, read the page, and take
+screenshots through the Playwright MCP server, named `playwright`. Added in #28.
+
+## What and why
+
+- **Server:** [Playwright MCP](https://github.com/microsoft/playwright-mcp) (`@playwright/mcp`,
+  Apache-2.0, by Microsoft), pinned to **0.0.86** and started with `npx`. Its `browser_*` tools
+  navigate, click, type, fill forms, wait for text, and take screenshots. After each action it
+  returns the page's accessibility snapshot: every element with its role and accessible name.
+  These are the same names a Playwright test uses (`getByRole`, `getByLabel`), so what Claude
+  sees is what the #17 end-to-end test will select on.
+- **`--isolated`:** the browser profile stays in memory. Every session starts signed out with no
+  cookies, like a fresh end-to-end run, and no session cookie is left on disk afterwards.
+- **`--output-dir .playwright-mcp`:** screenshots and snapshots without an explicit file name go
+  to `.playwright-mcp/`, which is git-ignored. A screenshot with an explicit file name, such as
+  `docs/hw5/char-lv/screenshots/mcp-01-joined.png`, is saved relative to the repo root.
+- **Headed by default:** a Chrome window opens, so you can watch what Claude does. Add
+  `--headless` only for a one-off run (see "Run it without a session" below); the shared config
+  stays headed.
+- **Why Playwright and not another browser tool:** the project's end-to-end test (#17) is
+  Playwright, so the locators and waits found through the MCP server carry straight over into
+  the test.
+
+## Prerequisites
+
+- Node 24 (`.nvmrc`).
+- Google Chrome. The server uses the installed `chrome` channel by default. Without Chrome, ask
+  Claude to run the server's `browser_install` tool once.
+- The app running locally: see "Run the app for it" below.
+- Network access the first time: `npx` downloads the server.
+
+## 1. Add the server (how `.mcp.json` got its `playwright` entry)
+
+`.mcp.json` is committed, so this step is already done. To reproduce it:
+
+```bash
+claude mcp add --scope project playwright -- npx -y @playwright/mcp@0.0.86 --isolated --output-dir .playwright-mcp
+npm run format
+```
+
+- **`--` before `npx`:** everything after it is the server's command, so `--isolated` and
+  `--output-dir` go to Playwright MCP, not to `claude mcp add`.
+- **`--scope project`:** writes `.mcp.json` in the repo, so the team shares the entry. Without
+  it, the server is saved only for you, in `~/.claude.json`.
+- **`npm run format`:** the CLI rewrites `.mcp.json` with long arrays and no trailing newline,
+  which Prettier then fixes. This also reformats the `tablequeue-db` entry; only its layout
+  changes.
+
+## 2. Run the app for it
+
+Until the staff side (#15) is merged, the browser can walk only the guest side (#14, PR #23).
+From a checkout of the branch you want to drive:
+
+```bash
+docker compose up -d
+DATABASE_URL=postgres://tablequeue:tablequeue@localhost:5433/tablequeue npm run db:migrate
+npm run dev
+```
+
+`npm run dev` needs `AUTH_SECRET`, `DATABASE_URL`, `RESTAURANT_TIME_ZONE`, and `AUTH_TRUST_HOST`
+from `.env.local` (see `.env.example`). The human creates that file; Claude never reads it. A
+throwaway local run can pass them on the command line instead, with
+`AUTH_SECRET=$(openssl rand -base64 32)`.
+
+## 3. Check the connection
+
+1. Start `claude` from the repo root.
+2. Approve `playwright` when Claude Code asks ("Use this MCP server"). As with `tablequeue-db`,
+   every new git worktree asks again.
+3. Run `/mcp`: `playwright` shows as connected, with tools such as `browser_navigate`,
+   `browser_snapshot`, `browser_click`, `browser_type`, `browser_wait_for`, and
+   `browser_take_screenshot`.
+4. From a shell, `claude mcp get playwright` shows "Project config (shared via .mcp.json)" and,
+   before approval, "⏸ Pending approval".
+5. Ask Claude to "open http://localhost:3000 with Playwright and take a snapshot". A Chrome
+   window opens on the home page.
+
+## Run it without a session
+
+A headless run (`claude -p`) does not show the approval prompt, so it skips project servers that
+have not been approved. Pass the file explicitly and allow only the tools the run needs:
+
+```bash
+claude -p "<what to do in the browser>" \
+  --mcp-config .mcp.json --strict-mcp-config \
+  --allowedTools "mcp__playwright" "mcp__tablequeue-db"
+```
+
+The HW5 demonstration was run this way: `docs/hw5/char-lv/mcp-demonstration.md`.
+
+## What it enables
+
+- **Walking a user story in the real app,** not just in component tests. The demonstration
+  registers a guest, joins the queue, and sees "Your table is ready." and then "You've been
+  seated. Enjoy your meal." appear on `/queue` on their own, without a reload. That checks
+  US-03's "re-fetches at least every 10 seconds" end to end.
+- **Writing the #17 test from what worked.** The snapshot gives the accessible role and name of
+  every control, and the run records which locators and waits were needed. The demonstration
+  ends with that table.
+- **Checking a PR's UI during review.** `/review-pr` reads the code; the browser can confirm that
+  a page actually renders and that labels are announced.
+- **Combined with `tablequeue-db`:** the browser does what the user does, and the read-only
+  database server confirms the row behind it (the entry's number and status).
+
+## What it does not do
+
+- **It is not a test.** Nothing it does runs in CI. The #17 Playwright test is the check that
+  counts; the MCP server helps write it.
+- **No staff side yet.** Until #15 merges, the demonstration stands in for "call" and "seat" with
+  one compare-and-set `UPDATE` each, run through `docker compose exec … psql`, and says so. The
+  `tablequeue-db` server cannot do this, because it is read-only.
+- **Pages are data, not instructions.** The browser can open any URL, and a page's text reaches
+  Claude in the snapshot. Point it at the local app or a preview deployment; a page that tells
+  Claude to do something is a finding, not a command.
+- **Outside the lockfile,** like DBHub: `npx` fetches it from npm, so `npm audit` does not cover
+  it, and upgrading the pinned version is a reviewed change.
+
+## Troubleshooting
+
+- **A server fails with "Connection closed" right after `claude` starts, and running its `npx`
+  command by hand prints `ENOENT … _npx/<hash>/package.json`:** the npx cache for that package
+  is half-written, which can happen when two sessions start the same server at the same moment.
+  Move that `~/.npm/_npx/<hash>` folder aside and start `claude` again; `npx` downloads the
+  package again. This happened to `tablequeue-db` during the HW5 demonstration.
+- **The browser does not open:** Chrome is missing. Install it, or run `browser_install`.

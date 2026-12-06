@@ -7,6 +7,12 @@
       "env": {
         "DSN": "${MCP_DATABASE_URL:-postgres://tablequeue:tablequeue@localhost:5433/tablequeue}"
       }
+    },
+    "playwright": {
+      "type": "stdio",
+      "command": "npx",
+      "args": ["-y", "@playwright/mcp@0.0.86", "--isolated", "--output-dir", ".playwright-mcp"],
+      "env": {}
     }
   }
 }
