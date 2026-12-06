@@ -161,7 +161,9 @@ Q1 decided: the owner added the Today criterion to issue #14, before Join:
   reads the zone first, so with a broken setting even a signed-out request gets a 500, not a 401.
   That is deliberate (a misconfigured deployment should fail loudly on every request, not only for
   signed-in guests); criterion 15's action tests therefore stub `RESTAURANT_TIME_ZONE`, as the
-  criterion 2–4 tests already do.
+  criterion 2–4 tests already do. **Reversed in the review follow-ups** (below): the guard runs
+  first, so the denial follows PRD §6.2 whatever the configuration; the zone is still read before
+  any query.
 - #15 imports this reader instead of writing its own (#9 assigned it to "whichever of #14/#15
   starts first").
 - Coverage: a new threshold line `"src/lib/queue-service/time-zone.ts"` at 90%.
@@ -554,7 +556,12 @@ npm test && npm run test:integration`.
 ### For #15 (to pass on)
 
 - Import `restaurantTimeZone()` from `@/lib/queue-service/time-zone`; do not write a second
-  reader.
+  reader. Call it after `requireStaff` (and the page's redirect), before any query.
+- A page that calls `auth()` awaits `connection()` (from `next/server`) first, or `next dev`
+  logs a `crypto.getRandomValues()` prerender error on every request (review follow-up 4). Use
+  `connection()`, not `io()`.
+- `StatusAnnouncer` now takes an optional `outcomeMessage` besides `calledMessage`, and empties
+  itself on any other status change.
 - Use `StatusAnnouncer` from `@/components/status-announcer` and the §2.5 token names.
 - The final design's tokens are per surface (`data-surface="page" | "waiting" | "called"`)
   in `globals.css`, with Schibsted Grotesk from `src/app/fonts.ts`; a staff row in the `called`
@@ -897,3 +904,27 @@ none); the `cause` check passes already; plan.md's Status line and change log; w
 not" holds although the token is minted only without a CSRF cookie. Open question: B recommends
 announcing the outcome (PRD §6.4, WCAG 2.2 SC 4.1.3; the text is the visible `copy.outcome`);
 the owner has not decided, so 3b waits and is built last.
+
+### Owner's decision (item 3b) and the follow-up commits
+
+The owner chose to **announce** the outcome: after `seated`, `skipped`, or `cancelled` the
+region drops the called message and says the outcome line the page already shows
+(`copy.outcome`, no new copy); nothing on page open, and empty again after a new join. Built as
+its own red/green pair after the clear step.
+
+| Item                                | Red                           | Green     | Other                                 |
+| ----------------------------------- | ----------------------------- | --------- | ------------------------------------- |
+| 2 Time-zone error without the value | `bad7c60`                     | `62ac3e2` |                                       |
+| 1 Guard before the time zone        | `b60ff71`                     | `63393e5` | pin `c2b2db0` (six mutants, all fail) |
+| 3 Clear the region after called     | `6dc3a4c`                     | `41bf9b7` |                                       |
+| 3b Announce the outcome             | `aef1a95`, test fix `06e656e` | `5257adb` |                                       |
+| 4 `connection()` before `auth()`    | `3160727`                     | `473fd00` |                                       |
+| 5 bcrypt tests' own 30 s limit      |                               |           | `ebaa7c3`                             |
+
+- **3b test fix.** 6dc3a4c's view test found the seated line with `getByText`, which also matched
+  the region once it announced the outcome. It now ignores the `role="status"` region; it was run
+  against the pre-green code (passes; only aef1a95's four announcement tests fail) and committed
+  alone before the green.
+- **Integration flake.** One `test:integration` run while preparing item 5 failed five tests in
+  files this work does not touch (sign-in, registration, join); the rerun passed 69/69. Same
+  cause as the follow-up below: the shared `tablequeue_test` database.

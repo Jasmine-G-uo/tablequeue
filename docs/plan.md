@@ -1,8 +1,8 @@
 # TableQueue — Architecture and Delivery Plan
 
-- Status: v5 (Sprint 2) — v2 revised after [independent review](reviews/plan-review.md); v3 settles the queue-domain interface (#3); v4 records the queue-service errors and HTTP mapping (#9); v5 records the guest join and cancel rules and the design tokens (#14)
+- Status: v6 (Sprint 2) — v2 revised after [independent review](reviews/plan-review.md); v3 settles the queue-domain interface (#3); v4 records the queue-service errors and HTTP mapping (#9); v5 records the guest join and cancel rules and the design tokens (#14); v6 records the #14 review follow-ups (guard before the time zone, request-time session reads, outcome announcements)
 - Spec: [PRD.md](PRD.md)
-- Last updated: 2026-12-02
+- Last updated: 2026-12-05
 
 ## 1. Approach
 
@@ -153,14 +153,19 @@ LIMIT 1 FOR UPDATE SKIP LOCKED`, then the compare-and-set above, in one transact
   only when `expectedStatus` is absent or equal to the row's status, and a lost race is
   `conflict` in every order. The token can only turn a would-be success into `conflict`; it is
   never an authorization input.
-- **Actions** (#14): every guest server action calls `requireGuest` before any
-  session-dependent work or service call (only `restaurantTimeZone()` runs earlier), takes the
-  guest id from the session, and calls `refresh()` after every service call (success or error), so a
+- **Actions** (#14): every guest server action calls `requireGuest` first, before anything else
+  runs, so the 401 / 403 answer (PRD §6.2) never depends on configuration; then
+  `restaurantTimeZone()`, before any service call. It takes the guest id from the session, and calls `refresh()` after every service call (success or error), so a
   refused join or cancel re-renders the page with the guest's current entry.
 - **Restaurant time zone** (`src/lib/queue-service/time-zone.ts`, #14): `restaurantTimeZone()`
   reads `RESTAURANT_TIME_ZONE` and throws an error naming the variable when it is missing, empty,
-  or not accepted by `Intl.DateTimeFormat`. Pages and actions call it before anything that
-  depends on "today"; the staff side (#15) imports the same reader.
+  or not accepted by `Intl.DateTimeFormat`; the message never repeats the value. Pages and
+  actions call it right after the guard and before anything that depends on "today"; the staff
+  side (#15) imports the same reader.
+- **Session reads are request-time only** (#14): a page that calls `auth()` awaits
+  `connection()` first. With `partialPrefetching`, the App Shell render resolves `headers()`,
+  and Auth.js then mints a CSRF token with `crypto.getRandomValues()`, which Next 16 rejects in
+  a prerender. `connection()` rather than `io()`: the session needs a real request.
 
 ### 2.4 Test setup
 
@@ -192,7 +197,8 @@ The owner-approved guest design (#14) defines tokens that the staff page (#15) r
   with the brand, an optional greeting, and the "Sign out" pill, and the content area; each page
   renders it, not a layout, so the page decides the surface), the class names in
   `src/components/ui.ts`, and `StatusAnnouncer` (`src/components/status-announcer.tsx`, one
-  `role="status"` region that never remounts).
+  `role="status"` region that never remounts; on a live status change it says the called
+  message, or an optional outcome message, and is empty otherwise; nothing on page open).
 - **Motion:** only inside `prefers-reduced-motion: no-preference`.
 
 ## 3. Delivery
@@ -231,6 +237,10 @@ The owner-approved guest design (#14) defines tokens that the staff page (#15) r
 
 ## 5. Change log
 
+- **v6 (#14 review follow-ups):** §2.3 "Actions" runs `requireGuest` before
+  `restaurantTimeZone()`, the time-zone error never repeats the value, and pages await
+  `connection()` before `auth()`; §2.5 `StatusAnnouncer` also announces the outcome (owner's
+  decision) and empties itself otherwise.
 - **v5 (#14):** §2.3 records the guest join (the `23505` handling), cancel (session-scoped lookup
   and the `expectedStatus` rule), the actions' `requireGuest` and `refresh()`, and the shared
   restaurant time-zone reader; new §2.5 records the design tokens, surfaces, font, and shared UI
