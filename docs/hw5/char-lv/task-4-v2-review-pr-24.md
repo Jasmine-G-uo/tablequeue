@@ -2,14 +2,14 @@
 
 Curated session log. Local paths are shortened to `<scratchpad>`, and people are named by role.
 
-| What          | Value                                                                                                                |
-| ------------- | -------------------------------------------------------------------------------------------------------------------- |
-| Pull request  | [#24](https://github.com/Jasmine-G-uo/tablequeue/pull/24), `chore/16-deploy`, **merged**, 36 commits, head `9d7260d` |
-| Why this PR   | A PR v2 had not seen, with an earlier review (the human's approval at `a82c2a4`) and later commits after it          |
-| Skill version | v2, from the `chore/28-review-pr-v2` worktree                                                                        |
-| How it ran    | Headless, `claude -p "/review-pr 24" …`, on its own (no other review running)                                        |
-| Result        | 17 turns, 106 s, **no refused calls**, no Stop-hook feedback. Draft verdict **Approve**, 4 non-blocking findings     |
-| Posted        | Nothing yet: posting a third review was not part of the task, so the draft waits for the human                       |
+| What          | Value                                                                                                                                                                                                                                                                                          |
+| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Pull request  | [#24](https://github.com/Jasmine-G-uo/tablequeue/pull/24), `chore/16-deploy`, **merged**, 36 commits, head `9d7260d`                                                                                                                                                                           |
+| Why this PR   | A PR v2 had not seen, with an earlier review (the human's approval at `a82c2a4`) and later commits after it                                                                                                                                                                                    |
+| Skill version | v2, from the `chore/28-review-pr-v2` worktree                                                                                                                                                                                                                                                  |
+| How it ran    | Headless, `claude -p "/review-pr 24" …`, on its own (no other review running)                                                                                                                                                                                                                  |
+| Result        | 17 turns, 106 s, **no refused calls**, no Stop-hook feedback. Draft verdict **Approve**, 4 non-blocking findings                                                                                                                                                                               |
+| Posted        | After the human said "post it", as a comment review because the PR is merged: [review 6208076502](https://github.com/Jasmine-G-uo/tablequeue/pull/24#pullrequestreview-6208076502), 2026-12-06 03:26 UTC. Screenshot: [review-03-pr24-v2-posted.png](screenshots/review-03-pr24-v2-posted.png) |
 
 ## What happened, step by step
 
