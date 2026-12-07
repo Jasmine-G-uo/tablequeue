@@ -100,6 +100,13 @@ the published fast-check 4.11.0 package (type declarations read from its tarball
   where two entries clash if they share an `id` or share `(serviceDay, number)`, with
   `restaurantId` fixed to one UUID (AD-2), so numbers are unique per day as those criteria
   require. Default array size (up to 10).
+- **Call next list bias:** its list draws days from two of the three days (the queried day and
+  one other) and draws `waiting` three times as often as each other status, so most samples
+  hold two or more waiting entries on the queried day (C2 needs that) while empty lists and
+  lists with no waiting entry still occur (`queue_empty`).
+- **"Input unchanged" checks** (Call next, Transition table) pass a `structuredClone` of the
+  generated value into the function and compare it afterwards with the untouched generated
+  value, so a mutating function can never corrupt the value fast-check shrinks.
 - **Oracles** are written independently in the test from the PRD, not by calling the function
   under test: a local copy of the §4.2 table and the role per target, and "max + 1" / "filter
   and sort" computed directly.
@@ -157,7 +164,7 @@ pin commit.
   (`TEST_DATABASE_URL=…/tablequeue_test34` on the local Docker PostgreSQL, passed inline; no
   `.env.local` here), `npm run build`, and `npx npm@11.19.1 audit --audit-level=high`.
 - **Timing (criterion 9):** `npm test` three times before (above) and after; the plan records
-  the Vitest durations and the difference. Expected under one second more: about 7 properties ×
+  the Vitest durations and the difference. Expected under one second more: 6 properties ×
   100 runs over lists of up to 10 entries.
 - No time-zone dependence: the domain takes `serviceDay` as a string and `now` as a `Date`, so
   no `TZ=UTC` run is needed.
@@ -186,14 +193,18 @@ A second Claude session reviewed this plan and checked its mutants with fast-che
 
 - T4 as first written (`cancelled: ["waiting"]` alone) was an equivalent mutant: `isActive`
   rejects a final status before the table is read. It is now a two-point mutant.
-- With 100 runs of one random status × target × actor per sample, T3 failed only about 45% of
-  the time and T5 about 80% of the time, three runs in a row. The transition property now loops
+- With 100 runs of one random status × target × actor per sample, T3 failed in only about 45%
+  of single runs (about 9% three runs in a row), and T5 failed three runs in a row only about
+  80% of the time. The transition property now loops
   over all 75 combinations inside each sample; in the probe T3, T5, and the two-point T4 then
   failed every time.
 - Party size: the in-range non-integer double makes S1 fail reliably (a general `fc.double()`
   caught it in about 5.5% of runs).
 - `fc.option` takes `{ nil: undefined }`, because `restaurantId` is optional, not nullable.
 - Numbering uses "any list", without the unique-number rule the other criteria state.
+- Re-check (approved): the Call next list is biased toward waiting entries on the queried day
+  (C2 failed three runs in a row only about 70% of the time), and the "input unchanged" checks
+  pass a clone in and compare with the untouched generated value.
 - Each "input unchanged" clause has its own mutant (C5, T6).
 - The todo scope (six property criteria) is confirmed by the owner; the final table lists the
   evidence for criteria 1, 8, 9, 10, and the final docs commit quotes one shrunk counterexample.
