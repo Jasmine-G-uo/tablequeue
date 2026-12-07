@@ -77,3 +77,95 @@
 5 survivors is under the issue's limit of 15, so no follow-up issue is needed. M3–M5 could only
 be killed by a test that passes a string outside `QueueStatus` with a type cast, which tests
 nothing the app can do.
+
+## Plan
+
+### Files
+
+| File                                 | What                                                                                                                                                        |
+| ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `package.json`, `package-lock.json`  | `@stryker-mutator/core` and `@stryker-mutator/vitest-runner` exactly `10.1.1` (dev); script `test:mutation`                                                 |
+| `stryker.config.mjs`                 | Stryker config (below)                                                                                                                                      |
+| `vitest.stryker.config.mts`          | Dedicated Vitest config: node, `include: ["src/lib/queue/**/*.test.ts"]`, the `@` alias; no projects, no `globalSetup`, no React plugin                     |
+| `.gitignore`                         | `/.stryker-tmp/` and `/reports/` (root-anchored, so `docs/` files are never caught)                                                                         |
+| `eslint.config.mjs`, `tsconfig.json` | `.stryker-tmp/**` in ESLint `globalIgnores`; `.stryker-tmp` in `tsconfig` `exclude`, so a sandbox left by an interrupted run never breaks lint or typecheck |
+| `src/lib/queue/queue.test.ts`        | One pin test that kills M2                                                                                                                                  |
+| `docs/mutation-report.md`            | The score report (criterion 6)                                                                                                                              |
+| `docs/claude/testing.md`             | "Mutation testing" section (criterion 7)                                                                                                                    |
+
+### Decisions
+
+| Topic              | Decision                                                                                                                                                                                                                                 | Why                                                                                                                                                                                                                                                                                                                                                      |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Versions           | Exact `10.1.1` for both (`--save-exact`), installed with `npx npm@11.19.1 install --save-dev --save-exact`.                                                                                                                              | The issue pins `10.1.1`: it is `latest`, its peers (`vitest >=2.0.0`) and engines (node `>=22`) are met, and the runner and core must stay on the same version (the runner's peer is `core 10.1.1` exactly). npm 11.19.1 is CI's version (`workflow.md`).                                                                                                |
+| Selecting tests    | Dedicated `vitest.stryker.config.mts` passed as `vitest.configFile`. It is standalone (not `mergeConfig` of the main file), so it has no `projects`, and the `integration` project and its `globalSetup` can never load.                 | The installed runner has no project option (Explore). A standalone file makes "integration never runs" true by construction.                                                                                                                                                                                                                             |
+| What is mutated    | `mutate: ["src/lib/queue/**/*.ts", "!src/lib/queue/**/*.test.ts"]`. The negation also excludes `*.property.test.ts` from #34.                                                                                                            | Criterion 2.                                                                                                                                                                                                                                                                                                                                             |
+| Config file        | `stryker.config.mjs` with `// @ts-check` and a JSDoc `PartialStrykerOptions` type, `export default config` through a named `const` (ESLint `import/no-anonymous-default-export`).                                                        | `tsconfig` has `allowJs`, so `@ts-check` makes `npm run typecheck` catch a misspelled option. If `@ts-check` cannot resolve the type under `moduleResolution: bundler`, the comment is dropped and that is noted here.                                                                                                                                   |
+| Other options      | `testRunner: "vitest"`, `coverageAnalysis: "perTest"` (the default), `reporters: ["clear-text", "progress", "html", "json"]`, `clearTextReporter: { reportTests: false, logTests: false }`, `cleanTempDir: "always"`, `incremental` off. | `reportTests` and `logTests` off keep the output to the survivors and the score table (the trial printed every test name). `"always"` removes the sandbox after a failed run too. HTML and JSON go to the git-ignored `reports/` for local reading.                                                                                                      |
+| Threshold          | `thresholds: { high: 97, low: 95, break: 95 }`.                                                                                                                                                                                          | After the pin, the expected score is 156 / 160 = **97.5** (only the 4 equivalent mutants survive). `break: 95` leaves room for about 4 more survivors (each mutant is ~0.6 points), so the run fails if new queue code arrives without tests that would notice it changing, but not on one stray equivalent mutant. `high`/`low` only colour the report. |
+| Equivalent mutants | Stay in the run and are listed in `docs/mutation-report.md`; no `// Stryker disable` comments.                                                                                                                                           | The issue asks for them to be listed with a reason. Disabling them would hide them from the score and add tool comments to domain code.                                                                                                                                                                                                                  |
+| Script             | `"test:mutation": "stryker run"`.                                                                                                                                                                                                        | Criterion 3; Stryker finds `stryker.config.mjs` on its own and prints the score table and the final score.                                                                                                                                                                                                                                               |
+| CI job             | None.                                                                                                                                                                                                                                    | Optional in the issue and not a criterion. A run takes seconds locally, so a developer runs it when touching `src/lib/queue/`; testing.md says so.                                                                                                                                                                                                       |
+| Report location    | `docs/mutation-report.md` (not `docs/reports/`).                                                                                                                                                                                         | Avoids any doubt with the git-ignored `/reports/` folder.                                                                                                                                                                                                                                                                                                |
+
+### TDD shape for this issue
+
+Most criteria are tooling and docs (dependencies, config, script, threshold, report, testing.md,
+checks). They are verified by commands whose output is quoted in this plan, as for the config and
+docs parts of #13. **No `it.todo` is written:** no criterion is a behavior of the app that a test
+can describe, and criterion 4's tests are additions to the existing #3 criteria in
+`queue.test.ts` (the pin goes inside the existing `describe` "Wrong role: A guest can't call,
+seat, or skip, …", whose title is a #3 criterion).
+
+**Criterion 4, expected first-run pass.** The test that kills M2 passes on its first run, because
+the code is already correct; only the test was missing. Per `testing.md` it is committed as a pin:
+
+- Test: `it("refuses a guest pressing call next when nobody is waiting, without revealing that", …)`:
+  `callNext([], guestAnn, NOW, TODAY)` and `callNext` on a list with only a called entry and
+  yesterday's waiting entry both equal `{ ok: false, error: { code: "forbidden" } }`.
+- Mutant to show before the commit: **M2**, `queue.ts:144` `if (actor.role !== "staff")` →
+  `if (false)`, made in the working tree only. Expected failure: received
+  `{ ok: false, error: { code: "queue_empty" } }`, expected `forbidden`. Then
+  `git checkout -- src/lib/queue/queue.ts`.
+- Second evidence: `npm run test:mutation` after the pin shows M2 killed (156 killed,
+  4 survived).
+
+If the real run on the branch shows different survivors than the trial (for example a different
+count after #39 merges), this table is updated in a `docs(plan)` commit before any further test,
+and each new killable survivor gets its own pin listing that mutant.
+
+### Build order
+
+Self-check (`lint`, `format:check`, `typecheck`, `npm test`) before every commit; also
+`npm run test:coverage` for the pin commit.
+
+1. `docs(explore): Stryker findings for mutation testing (#35)` and
+   `docs(plan): plan mutation testing for the queue domain (#35)`: this file.
+2. `chore(deps): add Stryker 10.1.1 core and Vitest runner (#35)`: `package.json`,
+   `package-lock.json` only; body records `npm audit --audit-level=high` before and after.
+3. `chore(test): run Stryker on the queue domain with test:mutation (#35)`: `stryker.config.mjs`,
+   `vitest.stryker.config.mts`, the script, `.gitignore`, ESLint and tsconfig ignores. Body quotes
+   the first score table (expected 96.88, 5 survived).
+4. Threshold demonstration, **working tree only**: set `break: 99`, run `npm run test:mutation`,
+   keep the exit code and the error line, then `git checkout -- stryker.config.mjs`.
+5. `test(queue): pin guest call next on an empty queue, passes on first run (#35)`: the test,
+   with M2 and its failure in the body.
+6. `docs(test): mutation score report for the queue domain (#35)`: `docs/mutation-report.md` from
+   the final run (score; killed / survived / timed-out / no-coverage counts; M1, M3–M5 with
+   reasons; M2 killed by the pin commit).
+7. `docs(claude): mutation testing section in testing.md (#35)`.
+8. `docs(plan): record mutation testing results (#35)`: the threshold demonstration output, the
+   run time, the criteria → commit table.
+
+### Verification
+
+| #   | Criterion          | Check                                                                                                                                                                            |
+| --- | ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | Dependencies       | `package.json` shows `"10.1.1"` (no caret) for both; lockfile diff adds packages only; `npm audit --audit-level=high` exits 0 before and after                                   |
+| 2   | Config             | `stryker.config.mjs` `mutate` globs; the run lists only `queue.ts`; the dry run reports only `queue.test.ts` tests; no `TEST_DATABASE_URL` in the shell and the run still passes |
+| 3   | Script             | `npm run test:mutation` prints the score table and `Final mutation score of …`                                                                                                   |
+| 4   | Survivors          | Final run: 4 survivors, all listed as equivalent; M2 killed by the pin commit                                                                                                    |
+| 5   | Threshold          | `break: 95` committed; working-tree `break: 99` run exits 1 with the "under breaking threshold" line, quoted in this plan                                                        |
+| 6   | Report and ignores | `docs/mutation-report.md`; `git check-ignore .stryker-tmp/x reports/mutation/mutation.html` prints both; `git status` clean after a run                                          |
+| 7   | testing.md         | "Mutation testing" section with `npm run test:mutation` and `break: 95`                                                                                                          |
+| 8   | Checks             | `lint`, `format:check`, `typecheck`, `npm test`, `test:coverage`, `test:integration` (own database), `build` locally; CI green on the PR                                         |
