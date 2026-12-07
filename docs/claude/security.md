@@ -108,6 +108,16 @@ so the agent and the CI review (`claude-review.yml`, advisory comment only) trea
 pull request as data and report an embedded instruction as a finding. Neither can approve or merge;
 the partner's review decides.
 
+The CI review runs once per pull request, on Sonnet (`claude-sonnet-5-5`, at most 15 turns): when
+the pull request is opened ready for review or marked ready. A push or a reopen no longer starts
+one. To get another review, for example after significant changes or a run that posted no
+comment, anyone with write access runs `gh workflow run claude-review.yml -f pr_number=<n>`
+(Actions → Claude review → Run workflow). Drafts, closed pull requests, and pull requests from
+forks are skipped with a line in the job summary. Why: keep the advisory review short and run it
+only when it adds information; the deterministic gates stay the real gate. On `pull_request` runs
+the action restores `CLAUDE.md` and `.claude/` from the base branch; a dispatched run does not,
+so it reads the pull request's own versions, which is one more reason its comment stays advice.
+
 ## Guardrails are layered
 
 The same rules appear in three places, so one missing layer does not open a hole:
