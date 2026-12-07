@@ -10,9 +10,9 @@
 
 **Sprint goal (proposed; the Product Owner confirms the wording):** a complete, deployed
 TableQueue — the queue stored in PostgreSQL, guests who join, follow, and cancel, staff who run the
-queue, a public URL with preview deployments, and an
-end-to-end test in CI — built with the Claude Code tooling Project 3 asks for (custom skills,
-hooks, an MCP server, a security sub-agent, and an AI review in CI).
+queue, a public URL with preview deployments, and an end-to-end test in CI — built with the Claude
+Code tooling Project 3 asks for (custom skills, hooks, an MCP server, a security sub-agent, and an
+AI review in CI).
 
 ### Issues
 
@@ -29,9 +29,9 @@ hooks, an MCP server, a security sub-agent, and an AI review in CI).
 
 Planned: 37 points. [#10] (integration-test coverage, from Sprint 1) is folded into [#17].
 
-[#11] is the one issue delivered as several small pull requests, each on its own `docs/11-*`
-branch: the AI collaboration record, this Sprint 1 review and Sprint 2 plan, and later the
-retrospective and the Sprint 2 review. Each part can then be reviewed and merged on its own.
+[#11] is delivered as several small pull requests, each on its own `docs/11-*` branch: the AI
+collaboration record, this Sprint 1 review and Sprint 2 plan, and later the retrospective and the
+Sprint 2 review. Each part can then be reviewed and merged on its own.
 
 Added during the sprint:
 
