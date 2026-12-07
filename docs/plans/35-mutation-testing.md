@@ -132,9 +132,10 @@ the code is already correct; only the test was missing. Per `testing.md` it is c
   `if (false)`, made in the working tree only. Expected failure: received
   `{ ok: false, error: { code: "queue_empty" } }`, expected `forbidden`. Then
   `git checkout -- src/lib/queue/queue.ts`.
-- Three runs are kept as evidence: (1) the test with M2 applied fails as above; (2) after the
-  restore it passes and `git status` shows only `queue.test.ts` changed; (3)
-  `npm run test:mutation` with the committed test shows M2 killed (156 killed, 4 survived).
+- Evidence (partner review): (1) with M2 applied, the test fails **3 runs in a row**, all three
+  quoted in the commit body; (2) after the restore it passes and `git status` shows only
+  `queue.test.ts` changed; (3) `npm run test:mutation` with the committed test shows M2 killed
+  (156 killed, 4 survived).
 
 If the real run on the branch shows different survivors than the trial (for example a different
 count after #39 merges), this table is updated in a `docs(plan)` commit before any further test,
@@ -177,3 +178,43 @@ Self-check (`lint`, `format:check`, `typecheck`, `npm test`) before every commit
 | 6   | Report and ignores | `docs/mutation-report.md`; `git check-ignore .stryker-tmp/x reports/mutation/mutation.html` prints both; `git status` clean after a run                                          |
 | 7   | testing.md         | "Mutation testing" section with `npm run test:mutation` and `break: 95`; README scripts row and report link (partner review)                                                     |
 | 8   | Checks             | `lint`, `format:check`, `typecheck`, `npm test`, `test:coverage`, `test:integration` (own database), `build` locally; CI green on the PR                                         |
+
+## Results
+
+### Commits
+
+| Step | Criterion            | Commit    | What                                                                     |
+| ---- | -------------------- | --------- | ------------------------------------------------------------------------ |
+| 1    | —                    | `f0c5263` | `docs(explore)`: Stryker findings                                        |
+| 1    | —                    | `7a2de46` | `docs(plan)`: plan                                                       |
+| 1    | —                    | `8ef75ca` | `docs(plan)`: plan review (B1, B2, N1–N3)                                |
+| 2    | 1 Dependencies       | `4d4f7d5` | `chore(deps)`: Stryker core and Vitest runner `10.1.1`                   |
+| 3    | 2, 3, 5, 6 (ignores) | `2fc4210` | `chore(test)`: config, dedicated Vitest config, script, ignores, `break` |
+| 5    | 4 Survivors          | `dbf266b` | `test(queue)`: pin, kills M2                                             |
+| 6    | 6 Report             | `fbdddab` | `docs(test)`: `docs/mutation-report.md`                                  |
+| 7    | 7 testing.md         | `8a222bd` | `docs(claude)`: testing.md section and README row                        |
+
+### Runs
+
+- **First run** (`2fc4210`, `TEST_DATABASE_URL` and `DATABASE_URL` unset):
+  `Found 1 of 215 file(s) to be mutated`, 160 mutants, dry run `Ran 166 tests` (only
+  `queue.test.ts`); 155 killed, 5 survived, score 96.88. The survivors were exactly M1–M5 from the trial.
+- **Typecheck of the config** (working tree, `thresholds.brake`):
+  `stryker.config.mjs(17,36): error TS2561: Object literal may only specify known properties, but 'brake' does not exist in type 'DeepPartial<MutationScoreThresholds>'. Did you mean to write 'break'?`.
+  The file was not committed yet, so the typo was reverted by editing it back instead of with
+  `git checkout`.
+- **Threshold demonstration** (working tree only, `break: 99`, then
+  `git checkout -- stryker.config.mjs`): exit code 1,
+
+  ```text
+  All files |  96.88 |   96.88 |      155 |         0 |          5 |        0 |        0 |
+  ERROR MutationTestReportHelper Final mutation score 96.88 under breaking threshold 99, setting exit code to 1 (failure).
+  ```
+
+- **Pin** (`dbf266b`): with M2 applied, 3 of 3 runs failed with `"code": "queue_empty"` received
+  and `"forbidden"` expected; restored, 167 passed.
+- **Final run**: 160 mutants, 156 killed, 4 survived (M1, M3, M4, M5), 0 timed out, 0 no
+  coverage, **score 97.50**:
+  `Final mutation score of 97.50 is greater than or equal to break threshold 95`. About 6 s wall
+  time, 7 test-runner processes, 7.6 tests per mutant.
+- `npm test` went from 265 to 266 tests; `src/lib/queue/**` coverage stays at 100%.
