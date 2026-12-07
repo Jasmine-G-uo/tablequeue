@@ -101,9 +101,10 @@ the published fast-check 4.11.0 package (type declarations read from its tarball
   `restaurantId` fixed to one UUID (AD-2), so numbers are unique per day as those criteria
   require. Default array size (up to 10).
 - **Call next list bias:** its list draws days from two of the three days (the queried day and
-  one other) and draws `waiting` three times as often as each other status, so most samples
-  hold two or more waiting entries on the queried day (C2 needs that) while empty lists and
-  lists with no waiting entry still occur (`queue_empty`).
+  one other) and draws `waiting` three times as often as each other status, so about 30% of
+  samples hold two or more waiting entries on the queried day (C2 needs that) and about 40% hold
+  none (`queue_empty`). (First written as "most samples"; corrected after the pre-review
+  C.L.E.A.R. check measured 29% and 41% over 20,000 samples.)
 - **"Input unchanged" checks** (Call next, Transition table) pass a `structuredClone` of the
   generated value into the function and compare it afterwards with the untouched generated
   value, so a mutating function can never corrupt the value fast-check shrinks.
@@ -133,7 +134,8 @@ If a property **fails** on its first run, it is either a test bug (fix the test,
 real domain bug. A real bug stops the run and is reported; then, per the issue's Delivery note,
 it goes red → green with the shrunk counterexample in the red commit body. If a mutant
 **survives**, that is a stop too: the property is too weak, and it is strengthened before the
-pin commit.
+pin commit. (The skill says a surviving mutant is a stop to ask the human first; see the S4
+deviation in the TDD record.)
 
 ### Commits
 
@@ -214,21 +216,21 @@ A second Claude session reviewed this plan and checked its mutants with fast-che
 Built with `/tdd-issue` v2. All six properties passed on their first run, as the plan
 predicted, so each landed as a pin commit after its mutants failed; no domain code changed.
 Each mutant was applied to `queue.ts` in the working tree only, the property was run three
-times, and `queue.ts` was restored with `git checkout`. Every mutant failed 3/3; the commit
-bodies quote each failure.
+times, and `queue.ts` was restored with `git checkout`. Every mutant failed 3/3 (S4 only after
+the strengthening below); the commit bodies quote each failure.
 
-| Criterion                  | Evidence                                                                                    | Commit              |
-| -------------------------- | ------------------------------------------------------------------------------------------- | ------------------- |
-| 1 Descriptions first       | Six `it.todo`, text checked against the issue, before any property                          | `3295125`           |
-| 2 Numbering                | Pin; mutants N1–N3                                                                          | `b7d4669`           |
-| 3 Ordering                 | Pin; mutants O1–O4                                                                          | `223b040`           |
-| 4 Parties ahead            | Pin; mutants P1–P3                                                                          | `a38eed9`           |
-| 5 Call next                | Pin; mutants C1–C5                                                                          | `6822369`           |
-| 6 Transition table         | Pin; mutants T1–T6                                                                          | `f047f16`           |
-| 7 Party size               | Pin; mutants S1–S4 (property strengthened for S4, see below)                                | `55161fd`           |
-| 8 Pin commits with mutants | This plan's mutant table, predicted before the tests; each pin body lists its mutants       | `b7d4669`–`55161fd` |
-| 9 Unit project, timing     | `queue.property.test.ts` runs under `npm test` with default runs; timing and coverage below | this commit         |
-| 10 Dependency              | `fast-check` `4.11.0` exact, no `@fast-check/vitest`, npm 11.19.1 lockfile, audit clean     | `e39fc27`           |
+| Criterion                  | Evidence                                                                                    | Commit               |
+| -------------------------- | ------------------------------------------------------------------------------------------- | -------------------- |
+| 1 Descriptions first       | Six `it.todo`, text checked against the issue, before any property                          | `3295125`            |
+| 2 Numbering                | Pin; mutants N1–N3                                                                          | `b7d4669`            |
+| 3 Ordering                 | Pin; mutants O1–O4                                                                          | `223b040`            |
+| 4 Parties ahead            | Pin; mutants P1–P3                                                                          | `a38eed9`            |
+| 5 Call next                | Pin; mutants C1–C5                                                                          | `6822369`            |
+| 6 Transition table         | Pin; mutants T1–T6                                                                          | `f047f16`            |
+| 7 Party size               | Pin; mutants S1–S4 (property strengthened for S4, see below); widened after review, S5      | `55161fd`, `4c4a24b` |
+| 8 Pin commits with mutants | This plan's mutant table, predicted before the tests; each pin body lists its mutants       | `b7d4669`–`55161fd`  |
+| 9 Unit project, timing     | `queue.property.test.ts` runs under `npm test` with default runs; timing and coverage below | this commit          |
+| 10 Dependency              | `fast-check` `4.11.0` exact, no `@fast-check/vitest`, npm 11.19.1 lockfile, audit clean     | `e39fc27`            |
 
 ### Deviation: S4 survived at first
 
@@ -239,17 +241,25 @@ property was strengthened before its pin commit: a weighted `fc.constantFrom(0, 
 integers just outside the range in about 18% of samples. All four S mutants were rerun after the
 change and failed 3/3.
 
+**Deviation from the skill:** `/tdd-issue` (`SKILL.md`, "When to stop and ask";
+`first-run-pass.md` step 3) says a surviving mutant is a stop: explain and wait for the human.
+The approved plan said instead that a surviving mutant means strengthening the property before
+the pin commit, and the run followed the plan without stopping; the human was not asked before
+`55161fd`. The change only made the test stronger (no assertion was loosened and no domain code
+changed), and it was reported to the reviewer with the review request. The pre-review C.L.E.A.R.
+check flagged it.
+
 ### Timing and coverage (criterion 9)
 
-| `npm test` (Vitest duration, 3 runs) | Before (`b658aba`)     | After (`55161fd`)      |
+| `npm test` (Vitest duration, 3 runs) | Before (`b658aba`)     | After (`277c097`)      |
 | ------------------------------------ | ---------------------- | ---------------------- |
-| Runs                                 | 1.93 s, 1.79 s, 1.76 s | 1.81 s, 1.74 s, 1.84 s |
-| Median                               | 1.79 s                 | 1.81 s                 |
+| Runs                                 | 1.93 s, 1.79 s, 1.76 s | 1.82 s, 1.82 s, 1.75 s |
+| Median                               | 1.79 s                 | 1.82 s                 |
 | Tests                                | 265 in 13 files        | 272 in 14 files        |
 
-`npm test` takes about 0.02 s longer (median), which is within run-to-run noise: Vitest runs
-the files in parallel, and `queue.property.test.ts` alone takes about 0.22 s (three runs: 218,
-219, 216 ms) with fast-check's default 100 runs per property. `npm run test:coverage` passes,
+`npm test` takes about 0.03 s longer (median), which is within run-to-run noise: Vitest runs
+the files in parallel, and `queue.property.test.ts` alone takes about 0.22 s (three runs: 220,
+218, 219 ms) with fast-check's default 100 runs per property. `npm run test:coverage` passes,
 and `src/lib/queue/**` stays at 100% (above its 90% threshold).
 
 ### A shrunk counterexample
@@ -272,9 +282,24 @@ Shrunk 59 time(s)
 
 The expected result calls entry 1; the mutant called entry 2.
 
+### Pre-review gates
+
+Before the reviewer's code review, two read-only subagents reviewed `git diff origin/main...HEAD`
+at `14dca40`:
+
+- **`security-reviewer`:** no blocking findings. Two non-blocking supply-chain notes; the one
+  that asked for a check (does `e39fc27` change only the two new lockfile entries?) was checked:
+  41 lines added, none removed, only `fast-check` and `pure-rand`.
+- **C.L.E.A.R. (the `/review-pr` checklist, fresh session):** Approve, with four non-blocking
+  findings, all taken: the S4 stop recorded as a deviation above; the Call next comment corrected
+  (`f6486f1`); the rejected party-size values widened with booleans, one-element arrays, bigints
+  and out-of-range non-integers, near misses weighted, new mutant S5 (coerce one-element arrays)
+  survived 3/3 before and failed 3/3 after (`4c4a24b`); and the property-test convention added
+  to `docs/claude/testing.md` (`277c097`).
+
 ### Final checks
 
-On `55161fd`: lint, format:check, typecheck, `npm test` (272 passed), `npm run test:coverage`,
+On `277c097`: lint, format:check, typecheck, `npm test` (272 passed), `npm run test:coverage`,
 `npm run test:integration` (25 passed, against this worktree's own `tablequeue_test34`
 database), `npm run build`, `npx npm@11.19.1 audit --audit-level=high` (exit 0; one existing
 low finding), and `npx npm@11.19.1 ci --dry-run` (lockfile in sync).
