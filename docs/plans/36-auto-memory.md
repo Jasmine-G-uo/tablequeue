@@ -146,23 +146,25 @@ the generic `~/.claude/projects/<project>/memory/`.
 - A new `## Security (OWASP Top 10)` section after "Key invariants": a one-line pointer to
   `security.md`, then four one-line bullets in the order the criterion lists (each line at most
   100 characters; Prettier keeps Markdown prose as written). Every claim carries the label of the
-  `security.md` row or section it comes from (plan review B1). Exact text, lengths measured:
+  `security.md` row or section it comes from (plan review B1). Exact text as committed (after the
+  pre-review gates, below), lengths measured:
 
   ```markdown
-  Short form of [docs/claude/security.md](docs/claude/security.md), which has the full table and CSRF:
+  Short form of [docs/claude/security.md](docs/claude/security.md), which has all ten rows and CSRF:
 
   - **A01 access:** role checks in every server action and route handler; ownership from the session.
   - **A03 injection:** parameterized SQL only; every request body is validated before use.
-  - **A02/A05/A07 auth, secrets:** salted hashes, sign-in lockout, 8 h sessions, no secrets in repo.
-  - **Gates:** `npm audit` (A06), secret scanning (A02/A05), `npm ci` and branch protection (A08).
+  - **A02/A05/A07 auth:** salted hashes, sign-in lockout, 8 h sessions, no secrets in repo or logs.
+  - **Gates:** `npm audit` (A06), secret scanning (A05), `npm ci` and branch protection (A08).
   ```
 
   Claim → source: role checks in every server action and route handler, ownership from the
-  session → A01 row; parameterized SQL, request body validated before use → A03; salted hashes →
-  A02; sign-in lockout, 8 h sessions → A07; no secrets in the repo → A05; `npm audit` → A06;
-  secret scanning → "Secrets detection gate" (no secrets in the repo, A02/A05); `npm ci`, branch
-  protection → A08. CSRF is its own line in `security.md` ("Plus **CSRF**"), so the pointer names
-  it instead of filing it under an A-row.
+  session → A01 row; parameterized SQL, request body validated before use → A03; salted hashes,
+  no secrets in logs → A02; sign-in lockout, 8 h sessions → A07; no secrets in the repo → A05;
+  `npm audit` → A06; secret scanning → "Secrets detection gate", which enforces A05's "no secrets
+  in the repo" (`security.md` gives the gate no row, and nothing in the A02 row is about it);
+  `npm ci`, branch protection → A08. CSRF is its own line in `security.md` ("Plus **CSRF**"), so
+  the pointer names it instead of filing it under an A-row.
 
 ### `docs/claude/context-management.md`
 
@@ -229,3 +231,54 @@ the owner's choice is recorded above.
 
 - Moving other auto-memory facts into the docs, editing anyone's auto-memory, or changing
   `security.md`'s table.
+
+## Implementation and verification
+
+### Commits
+
+| Phase     | Commit    | What                                                                        |
+| --------- | --------- | --------------------------------------------------------------------------- |
+| Explore   | `fa35204` | Findings: repository today, memory docs, observations, example candidates   |
+| Plan      | `30a0ec1` | Plan: files, `memory.md` outline, OWASP draft, no test files, verification  |
+| Plan      | `e59c833` | Plan review B1 and N1–N7                                                    |
+| Implement | `3168a11` | `docs/claude/memory.md` (criteria 1–4)                                      |
+| Implement | `2a192d0` | `CLAUDE.md` import and `context-management.md` link (criterion 5)           |
+| Implement | `fa2ab4e` | OWASP Top 10 section in `CLAUDE.md` (criterion 6)                           |
+| Fix       | `fa918bd` | Plan: quoted link as a code span (found by the link check), scan wording    |
+| Fix       | `d871d6f` | `memory.md`: pre-review gate findings                                       |
+| Fix       | `643fdbe` | `CLAUDE.md`: A02 logs, secret scanning labelled A05, "all ten rows" pointer |
+| Record    | this      | Commit table, check results, gate findings                                  |
+
+### Results (at `643fdbe`, before this record commit)
+
+| Check                                                                           | Result                                                                              |
+| ------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `npm run lint && npm run format:check && npm run typecheck && npm test`         | Pass before every commit; 265 unit tests                                            |
+| `npm run test:coverage`                                                         | Pass; per-module thresholds unchanged (no code changed)                             |
+| `npm run test:integration` (own throwaway test database)                        | Pass, 25 tests in 5 files                                                           |
+| `npm run build`                                                                 | Pass                                                                                |
+| Criteria 1–3: `memory.md` read clause by clause against the docs                | Met; every memory fact matches a quote in Explore or a docs quote checked in review |
+| Criterion 4: privacy `grep` over every changed file                             | Nothing found                                                                       |
+| Criterion 5: `memory.md` in "Context (imported)" and in `context-management.md` | `CLAUDE.md:24` (`@docs/claude/memory.md`); `context-management.md:20-21`            |
+| Criterion 6: pointer plus four bullets, claim → source                          | Every claim matches its A-row or the "Secrets detection gate" section               |
+| Criterion 7: format check and link check                                        | Pass; 6 added links and imports resolve, including the `#privacy` anchor            |
+
+### Pre-review gates
+
+Run on `git diff origin/main...HEAD` at `fa918bd`; outputs kept outside the repository.
+
+- **`security-reviewer`:** no blocking findings, four non-blocking. Taken: the A02 row's "no
+  secrets in logs" added; secret scanning labelled A05; the pointer says `security.md` has all ten
+  rows (the four lines cover seven); `memory.md` also keeps connection strings and data read from a
+  database (guest emails, password hashes) out of auto-memory.
+- **C.L.E.A.R. checklist** (fresh subagent without edit tools): Approve, five non-blocking and four
+  nits. Taken: this record commit; `type` frontmatter cited from the docs (checked: "Claude records
+  the kind as a `type` field in the memory file's frontmatter"), the rest kept as observed; a main
+  session on the writer's machine, including a `/review-pr` session there, still loads the writer's
+  memory; plans count as repository docs, since the example's rule moved into one; "by default"
+  location and `autoMemoryDirectory`; `/memory` worded as the docs do; `dedef08` as a full SHA;
+  secret scanning labelled A05 (same as above). Not taken: adding "another guest's entry → 404" to
+  the A01 line, which does not fit in 100 characters; "ownership from the session" states the
+  rule, and the full row is one link away and imported.
+- The A05 label for secret scanning narrows plan review B1's "A02/A05": both gates found nothing in
+  the A02 row that secret scanning enforces. Reviewer B re-checks it in the code review.
