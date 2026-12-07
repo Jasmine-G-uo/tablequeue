@@ -56,7 +56,8 @@ const actorArb: fc.Arbitrary<Actor> = fc.record({
 });
 
 // Call next draws from two days and favors waiting entries (3 : 1 against each other status), so
-// most queues hold two or more waiting entries on the queried day, and empty ones still occur.
+// about 30% of queues hold two or more waiting entries on the queried day (about 30 per 100-run
+// property) and about 40% hold none (queue_empty).
 const CALL_NEXT_DAYS = [DAYS[0], DAYS[1]] as const;
 const callNextQueue = oneRestaurantQueue(
   entryArb({
