@@ -13,6 +13,10 @@
 # testing
 /coverage
 
+# Stryker mutation testing (#35)
+/.stryker-tmp/
+/reports/
+
 # next.js
 /.next/
 /out/
