@@ -28,8 +28,8 @@ then does the writer implement, and the reviewer reviews the code. The writer ma
 pull request only after the reviewer approves. Merging stays with me.
 
 **Result.** Every one of my Sprint 2 PRs was approved by the reviewer before it was pushed. For
-example, the #9 plan took two rounds and the code one ([#19]). #21 had no plan file; its one-line
-plan was in the issue, and the reviewer reviewed the change ([#22]). The partner's reviews of
+example, the [#9] plan took two rounds and the code one ([#19]). [#21] had no plan file; its
+one-line plan was in the issue, and the reviewer reviewed the change ([#22]). The partner's reviews of
 [#18], [#19], [#20], [#22] and [#24] found no blocking issues.
 
 ### 2. Design options before UI code
@@ -91,7 +91,7 @@ did, no overclaiming, no personal data, and requirements checked line by line ag
 assignment. When HW5 turned out to be an individual assignment, move my records to their own folder
 and write them in the first person.
 
-**Result.** The reviewer caught an example email in the #14 plan that resembled a real person's
+**Result.** The reviewer caught an example email in the [#14] plan that resembled a real person's
 name; it was replaced before anything was pushed ([#23]). My HW5 records live in
 [`docs/hw5/jasmine-g-uo/`](../hw5/jasmine-g-uo/README.md), with an index of what to read for each
 part ([#12], [#20]).
@@ -124,9 +124,9 @@ copied, not reworded.
 | Log                                                    | Sprint | What it shows                                                                                                                                                                                            |
 | ------------------------------------------------------ | ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | [HW4 session log](../hw4/session-log.md)               | 1      | Spec brainstorming, subagent reviews of the PRD and plan, CLAUDE.md and permission checks, context management, Explore → Plan → Implement → Commit for auth, TDD for the queue domain, and review fixes. |
-| [HW5 task 1](../hw5/jasmine-g-uo/task-1-session.md)    | 2      | `/tdd-issue` v1 building all nine criteria of #9 in two headless sessions, including two predicted first-run passes (criteria 5 and 6) pinned with mutants.                                              |
-| [HW5 task 2](../hw5/jasmine-g-uo/task-2-session.md)    | 2      | `/tdd-issue` v1 building criteria 1–7 of #14, run with an appended scope prompt because v1 had no way to stop early.                                                                                     |
-| [HW5 task 3](../hw5/jasmine-g-uo/task-3-v2-session.md) | 2      | `/tdd-issue` v2's first real run, building criteria 8–16 of #14, stopping after criterion 8 with questions and then finishing.                                                                           |
+| [HW5 task 1](../hw5/jasmine-g-uo/task-1-session.md)    | 2      | `/tdd-issue` v1 building all nine criteria of [#9] in two headless sessions, including two predicted first-run passes (criteria 5 and 6) pinned with mutants.                                            |
+| [HW5 task 2](../hw5/jasmine-g-uo/task-2-session.md)    | 2      | `/tdd-issue` v1 building criteria 1–7 of [#14], run with an appended scope prompt because v1 had no way to stop early.                                                                                   |
+| [HW5 task 3](../hw5/jasmine-g-uo/task-3-v2-session.md) | 2      | `/tdd-issue` v2's first real run, building criteria 8–16 of [#14], stopping after criterion 8 with questions and then finishing.                                                                         |
 
 [#9]: https://github.com/Jasmine-G-uo/tablequeue/issues/9
 [#12]: https://github.com/Jasmine-G-uo/tablequeue/issues/12
