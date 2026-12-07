@@ -82,8 +82,18 @@ see the pull request's files. One `gh pr diff` call replaces steps 3 and 7.
 
 ### Tooling
 
-`actionlint` is not installed locally. Syntax is checked with `gh workflow view` after the
-push, which costs nothing.
+`actionlint` is not installed locally. It runs from its pinned Docker image
+(`rhysd/actionlint:1.7.12`) before the push. `gh workflow view` after the push only shows the
+pushed file; it does not validate it.
+
+### What the action restores from the base branch
+
+The action's `docs/security.md` ("Which files come from the base branch on pull requests"): on
+an event that names a pull request, the action restores `.claude/`, `.mcp.json`, `CLAUDE.md`,
+`AGENTS.md`, and a few other paths from the base branch before Claude starts, and keeps the PR's
+versions under `.claude-pr/`. `workflow_dispatch` does not name a pull request, so a dispatched
+run on the PR's head checkout loads the PR's own `CLAUDE.md` and `.claude/settings.json`. Only
+people with write access can dispatch, fork PRs are skipped, and the comment stays advisory.
 
 ## Plan
 
@@ -133,11 +143,18 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number || inputs.pr_number }}
         run: |
-          IFS=$'\t' read -r number is_draft is_fork head_sha < <(
-            gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" \
-              --json number,isDraft,isCrossRepository,headRefOid \
-              --jq '[.number, .isDraft, .isCrossRepository, .headRefOid] | @tsv')
-          if [ "$is_draft" = "true" ]; then
+          info=$(gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" \
+            --json number,state,isDraft,isCrossRepository,headRefOid \
+            --jq '[.number, .state, .isDraft, .isCrossRepository, .headRefOid] | @tsv')
+          if [ -z "$info" ]; then
+            echo "::error::No pull request #$PR_NUMBER in $GITHUB_REPOSITORY."
+            exit 1
+          fi
+          IFS=$'\t' read -r number state is_draft is_fork head_sha <<< "$info"
+          if [ "$state" != "OPEN" ]; then
+            echo "review=false" >> "$GITHUB_OUTPUT"
+            echo "AI review skipped: pull request #$number is not open ($state)." >> "$GITHUB_STEP_SUMMARY"
+          elif [ "$is_draft" = "true" ]; then
             echo "review=false" >> "$GITHUB_OUTPUT"
             echo "AI review skipped: pull request #$number is a draft. Request a review again once it is ready." >> "$GITHUB_STEP_SUMMARY"
           elif [ "$is_fork" = "true" ]; then
@@ -172,7 +189,7 @@ Gather block added to the prompt's list of CI differences:
 - Keep the review short. This checkout is the pull request's head commit, so Read, Grep, and
   Glob see its files. Instead of Gather steps 3, 7, and 9:
   1. `gh pr view <n> --json …` (step 1) and `gh issue view` for the linked issue (step 5).
-  2. Read the diff with one `gh pr diff <n>` call.
+  2. Read the diff with one `gh pr diff <n> --exclude package-lock.json` call.
   3. `git log --reverse --name-only --format='--- %h %s' origin/<base>..HEAD` (step 8).
   4. Open only the files the review needs.
   Post the comment before any optional reading (`gh pr checks`, more files).
@@ -180,18 +197,18 @@ Gather block added to the prompt's list of CI differences:
 
 ### Decisions
 
-| Topic            | Decision                                                                                                                                                                                  | Why                                                                                                                                                                                                                                                  |
-| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Model            | `--model claude-sonnet-5-5` in `claude_args`                                                                                                                                              | The action's v1 docs; the `model` input is deprecated. Sonnet is enough for an advisory comment, and the partner's `/review-pr` stays the real review.                                                                                               |
-| Triggers         | `opened` and `ready_for_review`; `synchronize` and `reopened` removed                                                                                                                     | One review per pull request. On the recorded history this cuts 11 runs to about 6.                                                                                                                                                                   |
-| On-demand review | `workflow_dispatch` with a required `pr_number` (`type: number`)                                                                                                                          | A person asks for another review after significant changes, or retries a run that failed without a comment (run 47756899072).                                                                                                                        |
-| Finding the PR   | One `gh pr view` step for both triggers: number, draft, fork, head SHA                                                                                                                    | The dispatch event has no pull request payload. One path for both triggers keeps the skip lines and outputs the same. The job-level `if` still skips drafts and forks on `pull_request` before any step runs.                                        |
-| Input handling   | `pr_number` reaches the shell only through `env:` and is quoted; the prompt uses the number `gh pr view` returned                                                                         | No `${{ }}` inside `run:`, so no script injection. `type: number` rejects anything else at dispatch time.                                                                                                                                            |
-| Checkout         | `ref:` the PR's head SHA, only after the draft and fork checks pass                                                                                                                       | Dispatch would otherwise check out `main`. The head commit is what the reviewer should read (the skill reviews the PR head), and fork code is never checked out.                                                                                     |
-| Turn limit       | `--max-turns 15`                                                                                                                                                                          | The cap is a ceiling: the typical runs stopped at 8–11 on their own. A run cut at the cap posts nothing and wastes its turns. 15 leaves headroom over 11, and with the Gather block a PR #23-sized review should fit. 12 would have cut 1 run in 10. |
-| Gather block     | The prompt replaces skill steps 3, 7, and 9 with one `gh pr diff` and reads only the files needed                                                                                         | Step 3's `git fetch` and `git rev-parse` are not allowed in CI, so each attempt is a lost turn. The head checkout makes reading files from the working tree correct.                                                                                 |
-| Unchanged        | Advisory wording, the one-comment rule, the prompt-injection paragraph, `--allowedTools`, permissions, `disableAllHooks`, the secret check, `timeout-minutes: 15`                         | Criterion 5.                                                                                                                                                                                                                                         |
-| Docs             | `security.md`: when it runs, on which model, `gh workflow run claude-review.yml -f pr_number=<n>` for another review, and the reason. `CLAUDE.md` and `workflow.md` step 6: one line each | Criteria 7 and 8. Reason, in the issue's words: keep the advisory review short and run it only when it adds information; the deterministic gates stay the real gate.                                                                                 |
+| Topic            | Decision                                                                                                                                                                                                                                                                                                                                            | Why                                                                                                                                                                                                                                                                     |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Model            | `--model claude-sonnet-5-5` in `claude_args`                                                                                                                                                                                                                                                                                                        | The action's v1 docs; the `model` input is deprecated. Sonnet is enough for an advisory comment, and the partner's `/review-pr` stays the real review.                                                                                                                  |
+| Triggers         | `opened` and `ready_for_review`; `synchronize` and `reopened` removed                                                                                                                                                                                                                                                                               | One review per pull request. On the recorded history this cuts 11 runs to about 6.                                                                                                                                                                                      |
+| On-demand review | `workflow_dispatch` with a required `pr_number` (`type: number`)                                                                                                                                                                                                                                                                                    | A person asks for another review after significant changes, or retries a run that failed without a comment (run 47756899072).                                                                                                                                           |
+| Finding the PR   | One `gh pr view` step for both triggers: number, state, draft, fork, head SHA. An empty result fails the step; a PR that is not `OPEN` is skipped with a summary line                                                                                                                                                                               | The dispatch event has no pull request payload. One path for both triggers keeps the skip lines and outputs the same. The job-level `if` still skips drafts and forks on `pull_request` before any step runs. A dispatch can name a closed or merged PR.                |
+| Input handling   | `pr_number` reaches the shell only through `env:` and is quoted; the prompt uses the number `gh pr view` returned                                                                                                                                                                                                                                   | No `${{ }}` inside `run:`, so no script injection. `type: number` rejects anything else at dispatch time.                                                                                                                                                               |
+| Checkout         | `ref:` the PR's head SHA, only after the draft and fork checks pass                                                                                                                                                                                                                                                                                 | Dispatch would otherwise check out `main`. The head commit is what the reviewer should read (the skill reviews the PR head), and fork code is never checked out.                                                                                                        |
+| Turn limit       | `--max-turns 15`                                                                                                                                                                                                                                                                                                                                    | The cap is a ceiling: the typical runs stopped at 8–11 on their own. A run cut at the cap posts nothing and wastes its turns. 15 leaves headroom over 11, and with the Gather block a PR #23-sized review should fit. 12 would have cut 1 run in 10.                    |
+| Gather block     | The prompt replaces skill steps 3, 7, and 9 with one `gh pr diff <n> --exclude package-lock.json` and reads only the files needed                                                                                                                                                                                                                   | Step 3's `git fetch` and `git rev-parse` are not allowed in CI, so each attempt is a lost turn. `--exclude package-lock.json` keeps step 7's lockfile exclusion (#34 and #35 change the lockfile). The head checkout makes reading files from the working tree correct. |
+| Unchanged        | Advisory wording, the one-comment rule, the prompt-injection paragraph, `--allowedTools`, permissions, `disableAllHooks`, the secret check, `timeout-minutes: 15`                                                                                                                                                                                   | Criterion 5.                                                                                                                                                                                                                                                            |
+| Docs             | `security.md`: when it runs, on which model, `gh workflow run claude-review.yml -f pr_number=<n>` for another review, the reason, and one line that a dispatched run reads the PR's own `CLAUDE.md` and `.claude/` (the action restores them from the base branch only on pull request events). `CLAUDE.md` and `workflow.md` step 6: one line each | Criteria 7 and 8. Reason, in the issue's words: keep the advisory review short and run it only when it adds information; the deterministic gates stay the real gate.                                                                                                    |
 
 ### Build order
 
@@ -202,11 +219,11 @@ No app code changes, so there is no red/green cycle. Self-check (`lint`, `format
 2. `docs(plan)`: this Plan section.
 3. `chore(ci)`: `claude-review.yml`.
 4. `docs(claude)`: `security.md`, `CLAUDE.md`, `workflow.md`.
-5. Push while the workflow is still disabled. `gh workflow view claude-review.yml --ref <branch>`
-   checks the syntax.
+5. `actionlint` (Docker image `rhysd/actionlint:1.7.12`) on the workflow, then push while the
+   workflow is still disabled.
 6. Trigger proof (below).
-7. `docs(plan)`: verification record with the run links and this PR's Sonnet turn count. This is
-   the push in proof step 4.
+7. `docs(plan)`: verification record with the runs from proof steps 1–3 and this PR's Sonnet
+   turn count. This is the push in proof step 4; step 4's own result goes in the PR body.
 
 ### Trigger proof
 
@@ -221,7 +238,8 @@ Only step 3 calls the model.
 3. `gh pr ready <n>`. Expect one run whose init line shows `"model": "claude-sonnet-5-5"`, its
    `num_turns`, and one advisory comment. The PR is not toggled back to draft.
 4. Push the verification record. `gh run list --workflow claude-review.yml --commit <sha>` is
-   empty while `ci.yml` has a run for the same SHA.
+   empty while `ci.yml` has a run for the same SHA. This result goes in the PR body
+   (criterion 6), not in a further push.
 5. If the merge is not immediate, the owner disables the workflow again until it is. No pushes
    to other PR branches while it is enabled before merge: their merge refs still use `main`'s
    old file. After merge the workflow stays enabled.
