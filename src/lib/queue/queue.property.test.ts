@@ -264,15 +264,23 @@ describe("queue domain properties", () => {
       fc.assert(
         fc.property(
           fc.oneof(
-            // The integers just outside the range, weighted so every run draws them several times;
-            // the wide ranges below rarely hit exactly 0 or 21.
-            { arbitrary: fc.constantFrom(0, 21), weight: 2 },
+            // Weighted: the near misses a lax validator would accept (0 and 21, non-integers inside
+            // the range, numeric strings, one-element arrays) come up many times in every run; the
+            // wide ranges below rarely hit them.
+            { arbitrary: fc.constantFrom(0, 21), weight: 3 },
+            { arbitrary: fc.double({ min: 1, max: 20, noInteger: true }), weight: 2 },
+            { arbitrary: fc.integer({ min: 1, max: 20 }).map(String), weight: 2 },
+            {
+              arbitrary: fc.array(fc.integer({ min: 1, max: 20 }), { minLength: 1, maxLength: 1 }),
+              weight: 2,
+            },
             fc.integer({ max: 0 }),
             fc.integer({ min: 21 }),
-            fc.double({ min: 1, max: 20, noInteger: true }),
+            fc.double({ noInteger: true }),
             fc.constantFrom(Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY),
+            fc.bigInt(),
+            fc.boolean(),
             fc.string(),
-            fc.integer({ min: 1, max: 20 }).map(String),
             fc.constant(null),
             fc.constant(undefined),
             fc.object(),
