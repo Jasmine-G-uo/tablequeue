@@ -98,10 +98,10 @@ part ([#12], [#20]).
 
 ### 7. Pre-review gates before anything is pushed
 
-**Situation.** Once [#13] merged, the project had `/review-pr` and the `security-reviewer` agent.
-On [#23], my partner's Playwright run of the guest flow had found three problems: the
-screen-reader status still said the table was ready after seating, `next dev` logged a prerender
-error, and two bcrypt tests timed out on a slower machine. Our own final checks in the
+**Situation.** Once [#27] merged (delivering [#13]), the project had `/review-pr` and the
+`security-reviewer` agent. On [#23], my partner's Playwright run of the guest flow had found three
+problems: the screen-reader status still said the table was ready after seating, `next dev` logged
+a prerender error, and two bcrypt tests timed out on a slower machine. Our own final checks in the
 real app then found a fourth: a message that never appeared after a stale Leave.
 
 **Direction.** Before any push, the writer runs `security-reviewer` and the `/review-pr`
@@ -141,4 +141,5 @@ copied, not reworded.
 [#23]: https://github.com/Jasmine-G-uo/tablequeue/pull/23
 [#24]: https://github.com/Jasmine-G-uo/tablequeue/pull/24
 [#25]: https://github.com/Jasmine-G-uo/tablequeue/issues/25
+[#27]: https://github.com/Jasmine-G-uo/tablequeue/pull/27
 [#30]: https://github.com/Jasmine-G-uo/tablequeue/pull/30
