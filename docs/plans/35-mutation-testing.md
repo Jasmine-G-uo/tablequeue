@@ -183,16 +183,20 @@ Self-check (`lint`, `format:check`, `typecheck`, `npm test`) before every commit
 
 ### Commits
 
-| Step | Criterion            | Commit    | What                                                                     |
-| ---- | -------------------- | --------- | ------------------------------------------------------------------------ |
-| 1    | —                    | `f0c5263` | `docs(explore)`: Stryker findings                                        |
-| 1    | —                    | `7a2de46` | `docs(plan)`: plan                                                       |
-| 1    | —                    | `8ef75ca` | `docs(plan)`: plan review (B1, B2, N1–N3)                                |
-| 2    | 1 Dependencies       | `4d4f7d5` | `chore(deps)`: Stryker core and Vitest runner `10.1.1`                   |
-| 3    | 2, 3, 5, 6 (ignores) | `2fc4210` | `chore(test)`: config, dedicated Vitest config, script, ignores, `break` |
-| 5    | 4 Survivors          | `dbf266b` | `test(queue)`: pin, kills M2                                             |
-| 6    | 6 Report             | `fbdddab` | `docs(test)`: `docs/mutation-report.md`                                  |
-| 7    | 7 testing.md         | `8a222bd` | `docs(claude)`: testing.md section and README row                        |
+| Step | Criterion            | Commit      | What                                                                              |
+| ---- | -------------------- | ----------- | --------------------------------------------------------------------------------- |
+| 1    | —                    | `f0c5263`   | `docs(explore)`: Stryker findings                                                 |
+| 1    | —                    | `7a2de46`   | `docs(plan)`: plan                                                                |
+| 1    | —                    | `8ef75ca`   | `docs(plan)`: plan review (B1, B2, N1–N3)                                         |
+| 2    | 1 Dependencies       | `4d4f7d5`   | `chore(deps)`: Stryker core and Vitest runner `10.1.1`                            |
+| 3    | 2, 3, 5, 6 (ignores) | `2fc4210`   | `chore(test)`: config, dedicated Vitest config, script, ignores, `break`          |
+| 5    | 4 Survivors          | `dbf266b`   | `test(queue)`: pin, kills M2                                                      |
+| 6    | 6 Report             | `fbdddab`   | `docs(test)`: `docs/mutation-report.md`                                           |
+| 7    | 7 testing.md         | `8a222bd`   | `docs(claude)`: testing.md section and README row                                 |
+| 8    | —                    | `829d2c5`   | `docs(plan)`: results                                                             |
+| —    | 6 (sandbox)          | `5c24344`   | `fix(test)`: `ignorePatterns` (security-reviewer)                                 |
+| —    | 8 Checks             | `a818acc`   | `docs(plan)`: pre-push gates and reviews                                          |
+| —    | —                    | this commit | `chore(test)`: code-review nits (README score, more `ignorePatterns`, this table) |
 
 ### Runs
 

@@ -28,7 +28,8 @@ npm run dev      # http://localhost:3000
 | `npm run test:coverage`    | Unit tests with coverage (src/lib)                   |
 | `npm run test:mutation`    | Stryker mutation testing of src/lib/queue (break 95) |
 
-Mutation score and equivalent mutants: [docs/mutation-report.md](docs/mutation-report.md).
+Mutation score: 97.50 (156 of 160 mutants killed; the 4 survivors are equivalent). Details and
+equivalent mutants: [docs/mutation-report.md](docs/mutation-report.md).
 
 ## How we work
 

@@ -11,7 +11,17 @@ const config = {
   mutate: ["src/lib/queue/**/*.ts", "!src/lib/queue/**/*.test.ts"],
   // Stryker copies the project into .stryker-tmp/ without reading .gitignore; keep secrets and
   // local tool state out of that copy (the queue tests need none of it).
-  ignorePatterns: [".env*", ".vercel", "*.pem", ".claude", ".playwright-mcp"],
+  // Build output, coverage, and earlier reports are not needed either.
+  ignorePatterns: [
+    ".env*",
+    ".vercel",
+    "*.pem",
+    ".claude",
+    ".playwright-mcp",
+    "/.next",
+    "/coverage",
+    "/reports",
+  ],
   coverageAnalysis: "perTest",
   reporters: ["clear-text", "progress", "html", "json"],
   clearTextReporter: { reportTests: false, logTests: false },
