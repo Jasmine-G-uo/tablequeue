@@ -66,13 +66,14 @@ from [#13] and retargeted to `main` when [#27] merged.
 
 - Merged: [#12] pull request 1 ([#18]), [#9] ([#19]), [#12] pull request 2 ([#20]), [#21]
   ([#22]), the [#16] deployment setup ([#24]), [#13] ([#27]), and [#28] ([#29]).
-- In review: [#30], follow-ups to [#16] from the partner's second review of [#24] (Part of [#16]).
-  [#16] stays open until the staff seed and the production hand check, which need [#14] and [#15].
-- In review: [#14] ([#23]). The partner's
-  [C.L.E.A.R. review](https://github.com/Jasmine-G-uo/tablequeue/pull/23#pullrequestreview-6207972356)
-  is in (posted as a comment, verdict: Approve). The owner's VoiceOver check passed on 2026-12-06
-  (the called change was spoken; the outcomes are covered by tests and browser walks, as its
-  description says), and the pull request left Draft that evening.
+- In review:
+  - [#30], follow-ups to [#16] from the partner's second review of [#24] (Part of [#16]). [#16]
+    stays open until the staff seed and the production hand check, which need [#14] and [#15].
+  - [#14] ([#23]). The partner's
+    [C.L.E.A.R. review](https://github.com/Jasmine-G-uo/tablequeue/pull/23#pullrequestreview-6207972356)
+    is in (posted as a comment, verdict: Approve). The owner's VoiceOver check passed on
+    2026-12-06 (the called change was spoken; the outcomes are covered by tests and browser walks,
+    as its description says), and the pull request left Draft that evening.
 - Open, no pull request yet: [#15] and [#17] (Chengling's), and [#25].
 
 ## Roles
