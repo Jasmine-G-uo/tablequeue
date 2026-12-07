@@ -111,9 +111,7 @@ PR with AI disclosure → green CI → partner review → merge commit. Details 
 - User ids are string UUIDs; roles are exactly `"guest" | "staff"`.
 - Ownership always comes from the session, never from a client-supplied id.
 
-## Security (OWASP Top 10)
-
-Short form of [docs/claude/security.md](docs/claude/security.md), which has all ten rows and CSRF:
+## Security (OWASP Top 10; all ten rows and CSRF in [security.md](docs/claude/security.md))
 
 - **A01 access:** role checks in every server action and route handler; ownership from the session.
 - **A03 injection:** parameterized SQL only; every request body is validated before use.

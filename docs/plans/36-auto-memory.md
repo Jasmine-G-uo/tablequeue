@@ -67,18 +67,18 @@ Source: <https://code.claude.com/docs/en/memory>. Quotes:
 The issue asks for one real project fact (not a personal working preference) that was kept in
 auto-memory and later moved into the docs. The owner chooses (Delivery).
 
-1. **Chosen (owner, through the coordinator): what a committed session record may contain.**
+1. **Chosen by the owner: what a committed session record may contain.**
    During Sprint 1 (HW4) the full rule for session-log excerpts in the public repository (project
    content only; no names, emails, or home-directory paths; raw logs stay outside the repository;
    the owner approves excerpts before they are committed) was written down only in auto-memory, as
    a `feedback` memory. The HW4 log applied part of it without stating it
    (`docs/hw4/session-log.md:4`: "`<repo>` replaces the local project path"). In Sprint 2, when
-   the HW5 records for
-   `docs/hw5/` were planned, it was written into `docs/plans/12-tdd-skill-v2.md` § Privacy
-   (`dedef08`), where the partner reviewed it in the plan's pull request and the plan's privacy
-   scan applied it. This is a project rule about the public repository, it mattered to both
-   partners, and the move is in git history. The memory file still holds the rule in full; the
-   example says so, and quotes neither the memory's **Why** line nor anything else from it.
+   the HW5 records for `docs/hw5/` were planned, it was written into
+   `docs/plans/12-tdd-skill-v2.md` § Privacy (`dedef08`), where the partner reviewed it in the
+   plan's pull request and the plan's privacy scan applied it. This is a project rule about the
+   public repository, it mattered to both partners, and the move is in git history. The memory
+   file still holds the rule in full; the example says so, and quotes neither the memory's **Why**
+   line nor anything else from it.
 2. Considered and not chosen: the team rule against writing schedule dates into sprint docs and
    issues. It is still only in auto-memory, so it cannot show a completed move; moving it is not
    part of this issue.
@@ -109,9 +109,10 @@ No code, test, config, or dependency changes.
 
 1. **Where auto-memory lives** (criterion 1): `~/.claude/projects/<project>/memory/`, one per user
    and per project. `<project>` comes from the git repository, so every `git worktree` checkout of
-   this repository shares one directory; documented, and observed here. Machine-local: not in git, not on the other partner's machine or in cloud sessions, never
-   reviewed. `/memory` shows the files and opens the folder. "Checked against
-   <https://code.claude.com/docs/en/memory> on 2026-12-06."
+   this repository shares one directory; documented, and observed here. Machine-local: not in
+   git, not on the other partner's machine or in cloud sessions, never reviewed. `/memory` shows
+   the files and opens the folder. "Checked against <https://code.claude.com/docs/en/memory> on
+   2026-12-06."
 2. **How this project organizes it** (criterion 1): `MEMORY.md` is an index, one line per memory
    (a link and a short hook); one topic per file, read on demand; update an existing file instead
    of adding a duplicate, delete a memory that turns out wrong. The `name` / `description` /
@@ -143,14 +144,14 @@ the generic `~/.claude/projects/<project>/memory/`.
 
 - "Context (imported)" gets one line after the context-management line:
   `- Auto-memory versus the repository docs, and what goes where: @docs/claude/memory.md`.
-- A new `## Security (OWASP Top 10)` section after "Key invariants": a one-line pointer to
-  `security.md`, then four one-line bullets in the order the criterion lists (each line at most
+- A new security section after "Key invariants": its heading points to `security.md`, then four
+  one-line bullets in the order the criterion lists (each line at most
   100 characters; Prettier keeps Markdown prose as written). Every claim carries the label of the
   `security.md` row or section it comes from (plan review B1). Exact text as committed (after the
   pre-review gates, below), lengths measured:
 
   ```markdown
-  Short form of [docs/claude/security.md](docs/claude/security.md), which has all ten rows and CSRF:
+  ## Security (OWASP Top 10; all ten rows and CSRF in [security.md](docs/claude/security.md))
 
   - **A01 access:** role checks in every server action and route handler; ownership from the session.
   - **A03 injection:** parameterized SQL only; every request body is validated before use.
@@ -161,10 +162,12 @@ the generic `~/.claude/projects/<project>/memory/`.
   Claim → source: role checks in every server action and route handler, ownership from the
   session → A01 row; parameterized SQL, request body validated before use → A03; salted hashes,
   no secrets in logs → A02; sign-in lockout, 8 h sessions → A07; no secrets in the repo → A05;
-  `npm audit` → A06; secret scanning → "Secrets detection gate", which enforces A05's "no secrets
-  in the repo" (`security.md` gives the gate no row, and nothing in the A02 row is about it);
+  `npm audit` → A06; secret scanning → "Secrets detection gate", which enforces A05's "no
+  secrets in the repo" (`security.md` gives the gate no row, and nothing in the A02 row is about
+  it);
   `npm ci`, branch protection → A08. CSRF is its own line in `security.md` ("Plus **CSRF**"), so
-  the pointer names it instead of filing it under an A-row.
+  the heading names it instead of filing it under an A-row. Code review asked for the pointer in
+  the heading, so the section is literally four lines, as the issue's "3–4 line" wording says.
 
 ### `docs/claude/context-management.md`
 
@@ -182,6 +185,9 @@ below instead, and the results are recorded in this file.
 
 ### Commits
 
+Planned list; the record table under "Implementation and verification" supersedes it (it adds the
+fix commits and the record commit's final name).
+
 1. `docs(claude): add memory.md on auto-memory and the repository docs (#36)` — criteria 1–4.
 2. `docs(claude): link memory.md from CLAUDE.md and context-management.md (#36)` — criterion 5.
 3. `docs(claude): summarize the OWASP Top 10 in CLAUDE.md (#36)` — criterion 6.
@@ -195,13 +201,13 @@ below instead, and the results are recorded in this file.
    although nothing here can change their result.
 2. Criteria 1–3: read `memory.md` against each clause of the criterion, and each memory fact
    against the quotes in Explore.
-3. Criterion 4: a case-insensitive `grep` of the changed files for home-directory paths, an email pattern,
-   and the team's personal and account names (the name pattern is kept outside the repository, so
-   the names are not committed here); finds nothing.
+3. Criterion 4: a case-insensitive `grep` of the changed files for home-directory paths, an
+   email pattern, and the team's personal and account names (the name pattern is kept outside
+   the repository, so the names are not committed here); finds nothing.
 4. Criterion 5: `grep -n "memory.md"` on `CLAUDE.md` (inside "Context (imported)") and on
    `context-management.md`.
-5. Criterion 6: the section is a pointer line plus four bullets, in the criterion's order, and
-   links `security.md`. Each claim is checked against the claim → source list above: the A-label
+5. Criterion 6: the section is a heading that points to `security.md` plus four bullets, in the
+   criterion's order. Each claim is checked against the claim → source list above: the A-label
    on the line names the same row (or the "Secrets detection gate" section) of `security.md` that
    states it.
 6. Criterion 7: `npm run format:check` passes; every relative link and `@` import added resolves
@@ -212,8 +218,8 @@ below instead, and the results are recorded in this file.
 ### Owner decisions
 
 - **The example** (Delivery: "Choose the example with the owner"): the owner chose candidate 1
-  (relayed by the coordinator), project facts only.
-- **No test files** for a docs-only issue (above): agreed by the coordinator and in plan review.
+  (project facts only).
+- **No test files** for a docs-only issue (above): agreed by the owner and in plan review.
 
 ### Plan review
 
@@ -247,9 +253,10 @@ the owner's choice is recorded above.
 | Fix       | `fa918bd` | Plan: quoted link as a code span (found by the link check), scan wording    |
 | Fix       | `d871d6f` | `memory.md`: pre-review gate findings                                       |
 | Fix       | `643fdbe` | `CLAUDE.md`: A02 logs, secret scanning labelled A05, "all ten rows" pointer |
-| Record    | this      | Commit table, check results, gate findings                                  |
+| Record    | `0d0ed46` | Commit table, check results, gate findings                                  |
+| Fix       | this      | Code review nits N1–N4: pointer in the heading, line breaks, wording        |
 
-### Results (at `643fdbe`, before this record commit)
+### Results (at `643fdbe`; format, privacy, and link checks rerun after the code-review nits)
 
 | Check                                                                           | Result                                                                              |
 | ------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
@@ -260,7 +267,7 @@ the owner's choice is recorded above.
 | Criteria 1–3: `memory.md` read clause by clause against the docs                | Met; every memory fact matches a quote in Explore or a docs quote checked in review |
 | Criterion 4: privacy `grep` over every changed file                             | Nothing found                                                                       |
 | Criterion 5: `memory.md` in "Context (imported)" and in `context-management.md` | `CLAUDE.md:24` (`@docs/claude/memory.md`); `context-management.md:20-21`            |
-| Criterion 6: pointer plus four bullets, claim → source                          | Every claim matches its A-row or the "Secrets detection gate" section               |
+| Criterion 6: heading pointer plus four bullets, claim → source                  | Every claim matches its A-row or the "Secrets detection gate" section               |
 | Criterion 7: format check and link check                                        | Pass; 6 added links and imports resolve, including the `#privacy` anchor            |
 
 ### Pre-review gates
@@ -282,3 +289,11 @@ Run on `git diff origin/main...HEAD` at `fa918bd`; outputs kept outside the repo
   rule, and the full row is one link away and imported.
 - The A05 label for secret scanning narrows plan review B1's "A02/A05": both gates found nothing in
   the A02 row that secret scanning enforces. Reviewer B re-checks it in the code review.
+
+### Code review
+
+Reviewer B approved at `0d0ed46` with no blocking findings (OWASP rows match `security.md`, A05
+for secret scanning is correct, the memory-doc claims are verified, privacy and links are clean)
+and four nits, all taken: N1 the pointer moved into the heading, so the section is four lines; N2
+plan line breaks fixed; N3 decisions attributed to the owner and plan review; N4 the planned commit
+list notes that the record table supersedes it.

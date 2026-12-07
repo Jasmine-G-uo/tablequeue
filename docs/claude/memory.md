@@ -68,8 +68,8 @@ Checked against the Claude Code memory documentation
 During Sprint 1 (HW4), the full rule for what a committed session record may contain was written
 down only in auto-memory: project content only; no names, emails, or home-directory paths; raw
 logs stay outside the repository; excerpts are approved before they are committed. The HW4 log
-applied part of it (`<repo>` replaces the local project path, [session-log.md](../hw4/session-log.md))
-without stating the rule.
+applied part of it without stating the rule (`<repo>` replaces the local project path,
+[session-log.md](../hw4/session-log.md)).
 
 In Sprint 2 the HW5 records for `docs/hw5/` were planned, and the rule now mattered to both
 partners. It was written into the plan's Privacy section,
