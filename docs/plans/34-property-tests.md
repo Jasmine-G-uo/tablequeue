@@ -55,3 +55,114 @@ the published fast-check 4.11.0 package (type declarations read from its tarball
   `fc.option`, `fc.record`.
 - In 4.x `fc.date()` may generate `Invalid Date` unless `noInvalidDate: true` is passed. The
   default `numRuns` is 100.
+
+## Plan
+
+### Decisions
+
+- **Dependency:** `fast-check` pinned exactly to `4.11.0` in `devDependencies`
+  (`npx npm@11.19.1 install --save-dev --save-exact fast-check@4.11.0`), in its own
+  `chore(deps)` commit with the lockfile, after the descriptions commit and before the first
+  property. **Why 4.11.0, not 5.0:** 5.0 is a pre-release under the `next` tag, published under
+  two weeks ago, and its API may still change; 4.11.0 is the current stable release and has the
+  APIs above. **Why exact:** a test library that drives random generation should not change
+  under us between CI runs; an upgrade is a deliberate PR. **Why not `@fast-check/vitest`:**
+  `fc.assert(fc.property(...))` inside a plain Vitest `it` reports failures (seed, path,
+  shrunk counterexample) without it, and one fewer package is one fewer supply-chain risk.
+- **One test file:** `src/lib/queue/queue.property.test.ts`, unit project. Generators live in
+  the same file (no shared helper under `test/`, since no other file uses them). Imports
+  `* as queue from "./queue"` like `queue.test.ts`.
+- **Default runs:** no `numRuns`, no fixed `seed`. Each CI run explores new inputs; a failure
+  prints the seed and path to replay it.
+- **Todos only for the six property criteria.** The skill (§1) writes a todo for every
+  criterion, but issue criterion 1 says exactly which criteria become todos: "Numbering" to
+  "Party size". Criteria 1, 8, 9, 10 are about process (commits, timing, dependency) and are
+  proven by the commit history, this plan, and CI, not by a test. The issue is the more specific
+  rule, so it wins; flagged here for review.
+- **One `describe` per criterion**, titled with the criterion text, as in `queue.test.ts`; the
+  todo turns into that `describe` with one or more `it` blocks.
+
+### Generators (well-formed `QueueEntry` values)
+
+- `id`, `guestId`, `restaurantId`, actor `userId`: string UUIDs (`fc.uuid()` for ids; guest and
+  restaurant ids from small fixed pools of UUIDs so that ownership and same-restaurant cases
+  happen often).
+- `serviceDay`: ISO dates from a pool of three consecutive days (`2026-11-19`..`2026-11-21`);
+  the queried day comes from the same pool, so "same day", "other day", and "no entries that day"
+  all occur.
+- `number`: `fc.integer({ min: 1, max: 30 })`, so gaps (cancelled numbers) occur.
+- `status`: any of the five; `partySize`: 1–20; `joinedAt`, `statusChangedAt`, `now`:
+  `fc.date({ min: 2026-01-01, max: 2027-12-31, noInvalidDate: true })`.
+- **Lists:** `fc.uniqueArray(entry, { comparator })` where two entries clash if they share an
+  `id` or share `(restaurantId, serviceDay, number)`. The one-restaurant generator (AD-2) fixes
+  `restaurantId` to one UUID, so numbers are unique per day. Default array size (up to 10).
+- **Oracles** are written independently in the test from the PRD, not by calling the function
+  under test: a local copy of the §4.2 table and the role per target, and "max + 1" / "filter
+  and sort" computed directly.
+
+### Criteria → tests, first-run prediction, mutants
+
+Every property is expected to **pass on its first run**: the code already satisfies the rules
+(166 example tests, 100% coverage, two reviews on #3). Each therefore lands as
+`test(queue): pin <property>, passes on first run (#34)` after its mutants are shown to fail
+(`first-run-pass.md`). Each mutant is applied in the working tree only, the property file is run
+three times and must fail every time (fast-check is random), the failing lines are quoted in the
+commit body, and `queue.ts` is restored with `git checkout -- src/lib/queue/queue.ts`.
+
+| #   | Criterion        | Test (in `queue.property.test.ts`)                                                                                                                                                                                                                                                                                        | Mutants in `queue.ts` (each must make the property fail)                                                                                                                                                                                                                               |
+| --- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2   | Numbering        | Entries over two restaurants and three days, `restaurantId` given or not (`fc.option`). Result = 1 if no matching entry that day, else max matching number + 1, and greater than every matching number. Adding entries from other days (and other restaurants when given) changes nothing.                                | N1 drop the `serviceDay` filter · N2 drop the `restaurantId` filter · N3 count the day's entries + 1 instead of max + 1                                                                                                                                                                |
+| 3   | Ordering         | One restaurant. `activeQueue` ids = waiting/called entries of the day (as a set), numbers strictly increasing, and the same id sequence for a shuffled copy (`fc.shuffledSubarray` of full length) and for a copy with regenerated `joinedAt`.                                                                            | O1 drop the `.sort` · O2 sort by `joinedAt` · O3 `isActive` ignores `serviceDay` · O4 `OPEN_STATUSES` without `called`                                                                                                                                                                 |
+| 4   | Parties ahead    | One restaurant. For every entry in the list: if `waiting` on the day, `partiesAhead` = count of `waiting` entries before it in `activeQueue`; otherwise `null`.                                                                                                                                                           | P1 count among all active entries (drop the `waiting` filter) · P2 return the raw index (`-1` instead of `null`) · P3 use the input list instead of `activeQueue`                                                                                                                      |
+| 5   | Call next        | One restaurant, any actor and `now`. Staff: `{ ...lowest waiting of the day, status: "called", statusChangedAt: now }`, or `queue_empty` when none. Guest: `forbidden` for every list, including empty ones. Input list unchanged.                                                                                        | C1 drop the role check in `callNext` (a guest then gets `queue_empty` on an empty list) · C2 pick the highest-numbered waiting entry · C3 pick the first waiting entry in input order (skip `activeQueue`) · C4 return the entry without calling `transition` (status stays `waiting`) |
+| 6   | Transition table | Any entry, target, actor (role × `userId` from the guest pool), day, `now`. Oracle in check order: `forbidden` → `not_found` → `invalid_transition` (with `from`, `to`) → ok. Success: value equals `{ ...entry, status: to, statusChangedAt: now }`. Failure: entry deep-equals its clone. Final statuses never succeed. | T1 swap the role and ownership checks · T2 drop the expiry (`isActive`) check · T3 allow `waiting → seated` in `NEXT_STATUSES` · T4 allow a final status to move (`cancelled: ["waiting"]`) · T5 success returns `{ ...entry, status: to }` without `statusChangedAt`                  |
+| 7   | Party size       | Accept: `fc.integer({ min: 1, max: 20 })` → `{ ok: true, value }`. Reject (`invalid_party_size`): integers ≤ 0 or ≥ 21, doubles that are not an integer in 1–20 (incl. `NaN`, ±`Infinity`), any string, numeric strings `"1"`..`"20"`, `null`, `undefined`, objects.                                                      | S1 `Number.isInteger` → `!Number.isNaN` (accepts `2.5`) · S2 `<= MAX_PARTY` → `< MAX_PARTY` · S3 coerce numeric strings (`Number(input)`) · S4 `>= MIN_PARTY` → `>= 0`                                                                                                                 |
+
+If a property **fails** on its first run, it is either a test bug (fix the test, rerun) or a
+real domain bug. A real bug stops the run and is reported; then, per the issue's Delivery note,
+it goes red → green with the shrunk counterexample in the red commit body. If a mutant
+**survives**, that is a stop too: the property is too weak, and it is strengthened before the
+pin commit.
+
+### Commits
+
+1. `docs(explore): property tests for the queue domain (#34)` — this file, findings only.
+2. `docs(plan): property tests for the queue domain (#34)` — the plan section.
+3. `test(queue): add test descriptions from issue (#34)` — `queue.property.test.ts` with six
+   `it.todo`, text equal to the criteria (checked with `grep -F` against `gh issue view 34`).
+4. `chore(deps): add fast-check 4.11.0 as a dev dependency (#34)` — `package.json`,
+   `package-lock.json` (npm 11.19.1); body records the `npm audit` result.
+5. – 10. `test(queue): pin <property>, passes on first run (#34)` — one per criterion 2–7, in
+   issue order, test file only, mutants and failures in the body.
+6. `docs(plan): record TDD commits (#34)` — the criterion → commit table, the `npm test` timing
+   before and after, and the coverage result.
+
+### Validation
+
+- Before every commit: `npm run lint && npm run format:check && npm run typecheck && npm test`;
+  `npm run test:coverage` for the pin commits (the `src/lib/queue/**` threshold must still pass).
+- Before review: `npm run test:integration` against a database of this worktree's own
+  (`TEST_DATABASE_URL=…/tablequeue_test34` on the local Docker PostgreSQL, passed inline; no
+  `.env.local` here), `npm run build`, and `npx npm@11.19.1 audit --audit-level=high`.
+- **Timing (criterion 9):** `npm test` three times before (above) and after; the plan records
+  the Vitest durations and the difference. Expected under one second more: about 7 properties ×
+  100 runs over lists of up to 10 entries.
+- No time-zone dependence: the domain takes `serviceDay` as a string and `now` as a `Date`, so
+  no `TZ=UTC` run is needed.
+
+### Security
+
+Tests and a dev dependency only: no auth, data access, server action, route handler, SQL, or
+input-handling code changes, so `docs/claude/security.md` does not require a security-reviewer
+comment on the PR. The new dependency is the supply-chain risk: pinned exact, one transitive
+dependency, lockfile from npm 11.19.1, `npm audit --audit-level=high` in CI. The
+`security-reviewer` agent still runs on the diff before review; its output is kept as evidence.
+
+### Risks
+
+| Risk                                                        | Mitigation                                                                                                                                                                                                  |
+| ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A property passes because the generator never hits the case | Each mutant must fail three runs in a row; pools are small so same-day, same-guest, empty-queue cases are common                                                                                            |
+| Random failures in CI that cannot be reproduced             | fast-check prints the seed and path; replay with `fc.assert(…, { seed, path })` locally                                                                                                                     |
+| The oracle copies the implementation and checks nothing     | Oracles come from the PRD table and plain max/filter/sort, never from calling another queue function under test, except where the criterion itself defines the result through `activeQueue` (Parties ahead) |
+| Lockfile conflict with the mutation-testing issue           | The second PR to merge takes `main`'s lockfile, then `npx npm@11.19.1 install` (workflow.md)                                                                                                                |
