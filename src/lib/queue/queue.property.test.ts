@@ -111,9 +111,26 @@ describe("queue domain properties", () => {
       );
     });
   });
-  it.todo(
-    "Parties ahead: for any list of one restaurant's entries with queue numbers unique per day, `partiesAhead` of a `waiting` entry of the day equals the number of `waiting` entries listed before it in `activeQueue`, and is `null` for every other entry.",
-  );
+  describe("Parties ahead: for any list of one restaurant's entries with queue numbers unique per day, `partiesAhead` of a `waiting` entry of the day equals the number of `waiting` entries listed before it in `activeQueue`, and is `null` for every other entry.", () => {
+    it("counts the waiting entries before a waiting entry in the active queue, and is null otherwise", () => {
+      fc.assert(
+        fc.property(oneRestaurantQueue(), fc.constantFrom(...DAYS), (entries, day) => {
+          const active = queue.activeQueue(entries, day);
+          for (const e of entries) {
+            const before = active.slice(
+              0,
+              active.findIndex((a) => a.id === e.id),
+            );
+            const expected =
+              e.serviceDay === day && e.status === "waiting"
+                ? before.filter((a) => a.status === "waiting").length
+                : null;
+            expect(queue.partiesAhead(entries, e.id, day)).toBe(expected);
+          }
+        }),
+      );
+    });
+  });
   it.todo(
     "Call next: for any list of one restaurant's entries with queue numbers unique per day, `callNext` by staff returns the lowest-numbered `waiting` entry of the day as `called`, returns `queue_empty` when there is none, and returns `forbidden` for a guest.",
   );
