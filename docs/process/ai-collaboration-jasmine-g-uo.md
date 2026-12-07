@@ -96,6 +96,24 @@ name; it was replaced before anything was pushed ([#23]). My HW5 records live in
 [`docs/hw5/jasmine-g-uo/`](../hw5/jasmine-g-uo/README.md), with an index of what to read for each
 part ([#12], [#20]).
 
+### 7. Pre-review gates before anything is pushed
+
+**Situation.** Once [#13] merged, the project had `/review-pr` and the `security-reviewer` agent.
+On [#23], my partner's run of the guest flow in a browser had also found a problem that every
+test missed: a message that never appeared after a stale Leave.
+
+**Direction.** Before any push, the writer runs `security-reviewer` and the `/review-pr`
+C.L.E.A.R. checklist, in a session that did not write the change, on the local diff. When the
+change has a UI, the writer also walks the real app in a browser, and the reviewer repeats the walk
+before approving. Each finding is fixed test-first or recorded with a reason.
+
+**Result.** On [#23], `/review-pr` approved with five non-blocking items and `security-reviewer`
+found nothing blocking; two of its non-blocking findings were fixed test-first. The writer walked
+the whole guest flow in `next dev` and in a production build at phone and desktop widths, and the
+reviewer ran its own Playwright walk before approving. On [#30], both gates ran on the local diff
+before review and found nothing blocking; their non-blocking findings were fixed test-first or
+recorded with reasons in the pull request.
+
 ## Session logs
 
 Annotated excerpts from the agent sessions. Each log says how it was trimmed; quoted text is
@@ -110,6 +128,7 @@ copied, not reworded.
 
 [#9]: https://github.com/Jasmine-G-uo/tablequeue/issues/9
 [#12]: https://github.com/Jasmine-G-uo/tablequeue/issues/12
+[#13]: https://github.com/Jasmine-G-uo/tablequeue/issues/13
 [#14]: https://github.com/Jasmine-G-uo/tablequeue/issues/14
 [#16]: https://github.com/Jasmine-G-uo/tablequeue/issues/16
 [#18]: https://github.com/Jasmine-G-uo/tablequeue/pull/18
@@ -120,3 +139,4 @@ copied, not reworded.
 [#23]: https://github.com/Jasmine-G-uo/tablequeue/pull/23
 [#24]: https://github.com/Jasmine-G-uo/tablequeue/pull/24
 [#25]: https://github.com/Jasmine-G-uo/tablequeue/issues/25
+[#30]: https://github.com/Jasmine-G-uo/tablequeue/pull/30
