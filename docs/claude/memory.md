@@ -1,16 +1,17 @@
 # Auto-memory and the repository docs
 
 Two places give Claude Code context across sessions: Claude Code's **auto-memory**, which Claude
-writes on one machine, and the **repository docs** (`CLAUDE.md` and `docs/claude/*.md`), which
-the team writes and reviews. This file says how each works here and what goes where.
+writes on one machine, and the **repository docs** (`CLAUDE.md`, `docs/claude/*.md`, and the other
+committed docs such as the plans in `docs/plans/`), which the team writes and reviews. This file
+says how each works here and what goes where.
 
 Checked against the Claude Code memory documentation
 (<https://code.claude.com/docs/en/memory>) on 2026-12-06. If Claude Code changes, re-check there.
 
 ## Where auto-memory lives
 
-- In `~/.claude/projects/<project>/memory/`: one directory per user (it is under the home
-  directory) and per project.
+- By default in `~/.claude/projects/<project>/memory/`: one directory per user (it is under the
+  home directory) and per project. The `autoMemoryDirectory` setting can move it.
 - `<project>` is derived from the git repository, so **all `git worktree` checkouts of this
   repository share one memory directory**, and so do its subdirectories. Observed here too: a
   session in a separate worktree checkout uses the main clone's memory directory.
@@ -18,8 +19,10 @@ Checked against the Claude Code memory documentation
   CI, and never reviewed.
 - Subagents do not load it, except forks: "The main conversation's auto memory isn't loaded into
   subagents; the exception is a fork". `/review-pr`'s subagents and the `security-reviewer` agent
-  never see it.
-- `/memory` lists the memory files, opens the folder, and turns auto-memory on or off.
+  never see it. A new main session on the same machine does load it, in any worktree: a
+  `/review-pr` session run on the writer's machine still sees the writer's memory.
+- `/memory` lists the `CLAUDE.md` and memory locations, opens the auto-memory folder, and turns
+  auto-memory on or off.
 
 ## How this project organizes it
 
@@ -29,10 +32,10 @@ Checked against the Claude Code memory documentation
 - **One topic per file.** Topic files are not loaded at start-up; Claude reads them when a topic
   is relevant. Update an existing file instead of adding a duplicate, and delete a memory that
   turns out wrong.
-- The files Claude writes here start with `name`, `description`, and `type` frontmatter (`user`,
-  `feedback`, `project`, or `reference`); `feedback` and `project` files add **Why** and **How to
-  apply** lines, and files link each other with `[[name]]`. This is the format observed in the
-  files, not a project rule.
+- Each file's frontmatter has a `type`, which the docs define: `user`, `feedback`, `project`, or
+  `reference`. Observed in the files Claude writes here, not a project rule: `name` and
+  `description` in the frontmatter, **Why** and **How to apply** lines in `feedback` and `project`
+  files, and `[[name]]` links between files.
 
 ## Auto-memory versus the repository docs
 
@@ -53,9 +56,11 @@ Checked against the Claude Code memory documentation
   much to explain, how that person likes a draft shown before it is posted, or where an
   out-of-repository draft lives.
 - **Moving a fact:** when something in auto-memory turns out to matter to both partners, write it
-  into the right doc in a pull request. From then on the docs are the source of truth; the memory
-  file may be trimmed to a pointer.
-- **Never in auto-memory:** secrets, passwords, or tokens. It is plain text on disk, and this
+  into the right doc in a pull request: a `docs/claude/` file for a lasting team rule, or the plan
+  of the issue it governs. From then on the docs are the source of truth; the memory file may be
+  trimmed to a pointer.
+- **Never in auto-memory:** secrets, passwords, tokens, connection strings, or data read from a
+  database (guest emails, password hashes). It is plain text on disk and never reviewed, and this
   project keeps secrets only in `.env.local` and the hosting provider ([security.md](security.md)).
 
 ## Example: a project fact moved into the docs
@@ -68,6 +73,7 @@ without stating the rule.
 
 In Sprint 2 the HW5 records for `docs/hw5/` were planned, and the rule now mattered to both
 partners. It was written into the plan's Privacy section,
-[12-tdd-skill-v2.md](../plans/12-tdd-skill-v2.md#privacy) (commit `dedef08`), where the partner
-reviewed it in the plan's pull request and the plan's privacy scan applied it. The memory file
-still exists; the plan is now the rule both partners follow.
+[12-tdd-skill-v2.md](../plans/12-tdd-skill-v2.md#privacy) (commit
+`dedef08aa210467007ee7b0b9d5f8e1d127c19f5`), where the partner reviewed it in the plan's pull
+request and the plan's privacy scan applied it. The memory file still exists; for those records the
+plan is now the rule both partners follow.
