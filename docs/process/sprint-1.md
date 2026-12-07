@@ -87,7 +87,7 @@ Review outcomes and follow-ups:
   rewritten as the Sprint 2 queue-schema foundation) and [#10] (integration-test coverage, from
   the [#6] review; later folded into [#17]).
 - Not finished in Sprint 1: the standups, review, and retrospective sections of this file. The
-  standups and review were completed in Sprint 2 under [#11]; the retrospective and the feedback
+  standups and review were recorded in Sprint 2 under [#11]; the retrospective and the feedback
   for each partner will be added in a later pull request under [#11].
 
 [#1]: https://github.com/Jasmine-G-uo/tablequeue/issues/1
