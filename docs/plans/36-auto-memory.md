@@ -166,9 +166,9 @@ the generic `~/.claude/projects/<project>/memory/`.
 
 ### `docs/claude/context-management.md`
 
-Line 20 becomes: "Claude Code's auto-memory keeps one person's cross-session working context;
-what belongs there and what belongs in these files is in [memory.md](memory.md)." This also
-drops "team preferences", which now belong in the docs.
+Line 20 becomes: `Claude Code's auto-memory keeps one person's cross-session working context; what
+belongs there and what belongs in these files is in [memory.md](memory.md).` This also drops
+"team preferences", which now belong in the docs.
 
 ### No test files (decision for review)
 
@@ -193,7 +193,7 @@ below instead, and the results are recorded in this file.
    although nothing here can change their result.
 2. Criteria 1–3: read `memory.md` against each clause of the criterion, and each memory fact
    against the quotes in Explore.
-3. Criterion 4: a case-insensitive `grep` of the changed files for `/Users/`, an email pattern,
+3. Criterion 4: a case-insensitive `grep` of the changed files for home-directory paths, an email pattern,
    and the team's personal and account names (the name pattern is kept outside the repository, so
    the names are not committed here); finds nothing.
 4. Criterion 5: `grep -n "memory.md"` on `CLAUDE.md` (inside "Context (imported)") and on
