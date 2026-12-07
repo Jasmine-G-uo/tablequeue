@@ -345,6 +345,21 @@ describe("queue domain", () => {
       expect(all).toEqual(before);
     });
 
+    it("refuses a guest pressing call next when nobody is waiting, without revealing that", () => {
+      const noneWaiting = [
+        entry({ number: 1, status: "called" }),
+        entry({ number: 1, serviceDay: YESTERDAY, status: "waiting" }),
+      ];
+      const before = structuredClone(noneWaiting);
+      for (const all of [[], noneWaiting]) {
+        expect(queue.callNext(all, guestAnn, NOW, TODAY)).toEqual({
+          ok: false,
+          error: { code: "forbidden" },
+        });
+      }
+      expect(noneWaiting).toEqual(before);
+    });
+
     it.each(["waiting", "called"] as const)(
       "refuses staff cancelling a guest's entry that is %s",
       (status) => {
