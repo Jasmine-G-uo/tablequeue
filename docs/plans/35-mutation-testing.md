@@ -218,3 +218,20 @@ Self-check (`lint`, `format:check`, `typecheck`, `npm test`) before every commit
   `Final mutation score of 97.50 is greater than or equal to break threshold 95`. About 6 s wall
   time, 7 test-runner processes, 7.6 tests per mutant.
 - `npm test` went from 265 to 266 tests; `src/lib/queue/**` coverage stays at 100%.
+
+### Pre-push gates and reviews
+
+- **Gates** (local, branch head after the review fix): `npm run lint`, `npm run format:check`,
+  `npm run typecheck`, `npm test` (266 passed), `npm run test:coverage` (thresholds pass,
+  `src/lib/queue/**` 100%), `npm run test:integration` (25 passed, on a separate local test
+  database), `npm run build`, `npm audit --audit-level=high` (exit 0; 5 moderate, dev-only, as in
+  Explore), and `npm run test:mutation` (97.50, survivors M1, M3, M4, M5) all pass. CI is checked
+  on the pull request.
+- **security-reviewer** on `git diff origin/main...HEAD`: no blocking findings. Non-blocking:
+  Stryker does not read `.gitignore` and copies the whole project into `.stryker-tmp/`, so an
+  interrupted run could leave a copy of `.env.local` there. Fixed with `ignorePatterns` for
+  `.env*`, `.vercel`, `*.pem`, `.claude`, and `.playwright-mcp`; a run with
+  `--cleanTempDir false` and a dummy `.env.*` file showed none of them in the sandbox. The 5
+  moderate advisories are accepted and listed in the pull request.
+- **C.L.E.A.R. review** (fresh read-only session, checklist of `/review-pr`): Approve. One
+  non-blocking finding: the Results did not record the final gates. This section does.
