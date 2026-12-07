@@ -43,16 +43,21 @@ Source: <https://code.claude.com/docs/en/memory>. Quotes:
 - Controls: `/memory` lists the memory files, toggles auto memory, and opens its folder;
   `autoMemoryEnabled: false` or `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` turns it off;
   `autoMemoryDirectory` moves it.
+- Subagents (checked in plan review): "The main conversation's auto memory isn't loaded into
+  subagents; the exception is a fork, which inherits the parent conversation and system prompt."
+  So `/review-pr`'s subagents, the `security-reviewer` agent, and the CI review (another machine)
+  never see one person's auto-memory; what they need must be in the repository.
 
 ### Observed in this project
 
 - Worktrees share one directory, as documented: a session started in a separate `git worktree`
-  checkout of this repository (an Orca workspace) was given the memory directory named after the
-  main clone's path, not the worktree's. Its session transcripts, by contrast, are stored under a
-  folder named after the worktree's own path.
+  checkout of this repository was given the memory directory named after the main clone's path,
+  not the worktree's. Its session transcripts, by contrast, are stored under a folder named after
+  the worktree's own path.
 - How the memory is organized (structure only; the contents are one person's and stay out of the
-  repository): `MEMORY.md` holds one line per memory, a link plus a short hook, and nothing else.
-  Each memory is its own file with frontmatter `name`, `description`, and `type` (`user`,
+  repository). This is the format Claude writes, as observed in the files, not a format the
+  project defines: `MEMORY.md` holds one line per memory, a link plus a short hook, and nothing
+  else. Each memory is its own file with frontmatter `name`, `description`, and `type` (`user`,
   `feedback`, `project`, or `reference`); `feedback` and `project` files add **Why** and **How to
   apply** lines, and files link each other with `[[name]]`. This matches the documented index plus
   on-demand topic files.
@@ -62,14 +67,18 @@ Source: <https://code.claude.com/docs/en/memory>. Quotes:
 The issue asks for one real project fact (not a personal working preference) that was kept in
 auto-memory and later moved into the docs. The owner chooses (Delivery).
 
-1. **Recommended: what a committed session record may contain.** During Sprint 1 (HW4) the rule
-   for session-log excerpts in the public repository (project content only; no names, emails, or
-   home-directory paths; raw logs stay outside the repository; the owner approves excerpts before
-   they are committed) lived only in auto-memory. In Sprint 2, when the HW5 records for
+1. **Chosen (owner, through the coordinator): what a committed session record may contain.**
+   During Sprint 1 (HW4) the full rule for session-log excerpts in the public repository (project
+   content only; no names, emails, or home-directory paths; raw logs stay outside the repository;
+   the owner approves excerpts before they are committed) was written down only in auto-memory, as
+   a `feedback` memory. The HW4 log applied part of it without stating it
+   (`docs/hw4/session-log.md:4`: "`<repo>` replaces the local project path"). In Sprint 2, when
+   the HW5 records for
    `docs/hw5/` were planned, it was written into `docs/plans/12-tdd-skill-v2.md` § Privacy
    (`dedef08`), where the partner reviewed it in the plan's pull request and the plan's privacy
    scan applied it. This is a project rule about the public repository, it mattered to both
-   partners, and the move is in git history.
+   partners, and the move is in git history. The memory file still holds the rule in full; the
+   example says so, and quotes neither the memory's **Why** line nor anything else from it.
 2. Considered and not chosen: the team rule against writing schedule dates into sprint docs and
    issues. It is still only in auto-memory, so it cannot show a completed move; moving it is not
    part of this issue.
@@ -99,28 +108,33 @@ No code, test, config, or dependency changes.
 ### `docs/claude/memory.md` outline (about 60 lines; `CLAUDE.md` imports it into every session)
 
 1. **Where auto-memory lives** (criterion 1): `~/.claude/projects/<project>/memory/`, one per user
-   and per project. `<project>` comes from the git repository, so every worktree of this
-   repository (Orca workspaces, `git worktree add`) shares one directory; documented, and observed
-   here. Machine-local: not in git, not on the other partner's machine or in cloud sessions, never
+   and per project. `<project>` comes from the git repository, so every `git worktree` checkout of
+   this repository shares one directory; documented, and observed here. Machine-local: not in git, not on the other partner's machine or in cloud sessions, never
    reviewed. `/memory` shows the files and opens the folder. "Checked against
    <https://code.claude.com/docs/en/memory> on 2026-12-06."
 2. **How this project organizes it** (criterion 1): `MEMORY.md` is an index, one line per memory
-   (a link and a short hook), and only the first 200 lines or 25 KB load at session start; one
-   topic per file with `name` / `description` / `type` frontmatter (`user`, `feedback`,
-   `project`, `reference`), read on demand; update an existing file instead of adding a duplicate,
-   delete a memory that turns out wrong.
+   (a link and a short hook); one topic per file, read on demand; update an existing file instead
+   of adding a duplicate, delete a memory that turns out wrong. The `name` / `description` /
+   `type` frontmatter (`user`, `feedback`, `project`, `reference`) is described as the format
+   Claude writes, as observed, not as a project rule.
 3. **Auto-memory versus the repository docs** (criterion 1): a small table. Auto-memory: one
-   machine, written by Claude, seen by one person, not reviewed, `MEMORY.md` loaded each session.
-   `CLAUDE.md` and `docs/claude/*.md`: checked in, written by the team, seen by both partners and
-   CI, reviewed in pull requests, loaded every session through `CLAUDE.md`'s imports.
+   machine, written by Claude, seen by one person, not reviewed, and, while auto memory is on, the
+   first 200 lines or 25 KB of `MEMORY.md` load at session start. `CLAUDE.md` and
+   `docs/claude/*.md`: checked in, written by the team, seen by both partners and CI, reviewed in
+   pull requests, loaded every session through `CLAUDE.md`'s imports.
 4. **What goes where** (criterion 2): team rules, architecture, decisions, and anything the
-   partner needs go in the repository docs; auto-memory holds working preferences and context that
-   help one person's sessions (how much to explain, where an out-of-repo draft lives). A memory
-   that turns out to matter to both partners moves into the docs in a pull request; afterwards the
-   docs are the source of truth and the memory file is trimmed to a pointer or deleted. No
-   secrets, passwords, or tokens in memory either (plain text on disk, `security.md`).
-5. **Example** (criterion 3): the owner's choice from Explore; recommended candidate 1, in neutral
-   words: a project fact, where it was kept, when and why it moved, and the commit that moved it.
+   partner or an agent needs go in the repository docs; auto-memory holds working preferences and
+   context that help one person's sessions (how much to explain, where an out-of-repo draft
+   lives). Why "an agent": subagents other than forks do not load the main auto-memory, so
+   `/review-pr`'s subagents and `security-reviewer` never see it, and the CI review runs on another
+   machine. A memory that turns out to matter to both partners moves into the docs in a pull
+   request; from then on the docs are the source of truth, and the memory file may be trimmed to
+   a pointer (it can stay, as in the example, but the docs win where they differ). This project
+   also keeps no secrets, passwords, or tokens in auto-memory: it is plain text on disk, and
+   `security.md` keeps secrets only in `.env.local` and the hosting provider.
+5. **Example** (criterion 3): candidate 1, chosen by the owner, in neutral words: a project fact,
+   where it was kept, when and why it moved, the commit that moved it, and that the memory file
+   still exists.
 
 Criterion 4 applies to the whole file: no names, emails, account names, or real home paths; only
 the generic `~/.claude/projects/<project>/memory/`.
@@ -129,16 +143,26 @@ the generic `~/.claude/projects/<project>/memory/`.
 
 - "Context (imported)" gets one line after the context-management line:
   `- Auto-memory versus the repository docs, and what goes where: @docs/claude/memory.md`.
-- A new `## Security (OWASP Top 10)` section after "Key invariants", in the order the criterion
-  lists, four bullets of one line each (at most 100 characters; Prettier keeps Markdown prose as
-  written). Draft, trimmed to fit when written:
+- A new `## Security (OWASP Top 10)` section after "Key invariants": a one-line pointer to
+  `security.md`, then four one-line bullets in the order the criterion lists (each line at most
+  100 characters; Prettier keeps Markdown prose as written). Every claim carries the label of the
+  `security.md` row or section it comes from (plan review B1). Exact text, lengths measured:
 
   ```markdown
-  - **A01 access:** `requireGuest` / `requireStaff` in every action; ownership from the session.
-  - **A03 injection:** parameterized SQL only; every request body validated at the boundary.
-  - **A02/A05/A07 auth and secrets:** salted hashes, throttled sign-in, 8 h sessions, CSRF; no secrets in git.
-  - **A06/A08 gates:** `npm audit` in CI, secret scanning with push protection. Full table: [security.md](docs/claude/security.md).
+  Short form of [docs/claude/security.md](docs/claude/security.md), which has the full table and CSRF:
+
+  - **A01 access:** role checks in every server action and route handler; ownership from the session.
+  - **A03 injection:** parameterized SQL only; every request body is validated before use.
+  - **A02/A05/A07 auth, secrets:** salted hashes, sign-in lockout, 8 h sessions, no secrets in repo.
+  - **Gates:** `npm audit` (A06), secret scanning (A02/A05), `npm ci` and branch protection (A08).
   ```
+
+  Claim → source: role checks in every server action and route handler, ownership from the
+  session → A01 row; parameterized SQL, request body validated before use → A03; salted hashes →
+  A02; sign-in lockout, 8 h sessions → A07; no secrets in the repo → A05; `npm audit` → A06;
+  secret scanning → "Secrets detection gate" (no secrets in the repo, A02/A05); `npm ci`, branch
+  protection → A08. CSRF is its own line in `security.md` ("Plus **CSRF**"), so the pointer names
+  it instead of filing it under an A-row.
 
 ### `docs/claude/context-management.md`
 
@@ -174,7 +198,10 @@ below instead, and the results are recorded in this file.
    the names are not committed here); finds nothing.
 4. Criterion 5: `grep -n "memory.md"` on `CLAUDE.md` (inside "Context (imported)") and on
    `context-management.md`.
-5. Criterion 6: the section is four lines, in the criterion's order, and links `security.md`.
+5. Criterion 6: the section is a pointer line plus four bullets, in the criterion's order, and
+   links `security.md`. Each claim is checked against the claim → source list above: the A-label
+   on the line names the same row (or the "Secrets detection gate" section) of `security.md` that
+   states it.
 6. Criterion 7: `npm run format:check` passes; every relative link and `@` import added resolves
    to a file on the branch (a one-off check from the scratchpad, not committed).
 7. Before code review: the `security-reviewer` agent and the `/review-pr` C.L.E.A.R. checklist in
@@ -182,8 +209,21 @@ below instead, and the results are recorded in this file.
 
 ### Owner decisions
 
-- **The example** (Delivery: "Choose the example with the owner"): candidate 1 is recommended.
-- **No test files** for a docs-only issue (above).
+- **The example** (Delivery: "Choose the example with the owner"): the owner chose candidate 1
+  (relayed by the coordinator), project facts only.
+- **No test files** for a docs-only issue (above): agreed by the coordinator and in plan review.
+
+### Plan review
+
+Reviewer B requested changes: one blocking item and seven nits, all taken in this revision.
+B1: OWASP labels now match `security.md` row by row, with a claim → source check. N1: the rule
+was written down in full only in auto-memory; the HW4 log applied part of it. N2: the moved
+memory still exists, the "trim" rule is softened, it is a `feedback` memory, and its **Why** line
+is not quoted. N3: "a separate `git worktree` checkout", no tool name. N4: frontmatter is the
+format Claude writes (observed); the 200-line / 25 KB load applies while auto memory is on. N5:
+the no-secrets rule is this project's. N6: subagents other than forks do not load the main
+auto-memory (quoted from the docs), which is why anything an agent needs goes in the docs. N7:
+the owner's choice is recorded above.
 
 ### Not in scope
 
