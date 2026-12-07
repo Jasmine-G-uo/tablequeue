@@ -113,9 +113,9 @@ PR with AI disclosure → green CI → partner review → merge commit. Details 
 
 ## Security (OWASP Top 10)
 
-Short form of [docs/claude/security.md](docs/claude/security.md), which has the full table and CSRF:
+Short form of [docs/claude/security.md](docs/claude/security.md), which has all ten rows and CSRF:
 
 - **A01 access:** role checks in every server action and route handler; ownership from the session.
 - **A03 injection:** parameterized SQL only; every request body is validated before use.
-- **A02/A05/A07 auth, secrets:** salted hashes, sign-in lockout, 8 h sessions, no secrets in repo.
-- **Gates:** `npm audit` (A06), secret scanning (A02/A05), `npm ci` and branch protection (A08).
+- **A02/A05/A07 auth:** salted hashes, sign-in lockout, 8 h sessions, no secrets in repo or logs.
+- **Gates:** `npm audit` (A06), secret scanning (A05), `npm ci` and branch protection (A08).
