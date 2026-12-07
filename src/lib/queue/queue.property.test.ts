@@ -1,7 +1,7 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import * as queue from "./queue";
-import type { QueueEntry, QueueStatus } from "./queue";
+import type { Actor, QueueEntry, QueueStatus } from "./queue";
 
 const STATUSES = ["waiting", "called", "seated", "skipped", "cancelled"] as const;
 const DAYS = ["2026-11-19", "2026-11-20", "2026-11-21"] as const;
@@ -49,6 +49,24 @@ function oneRestaurantQueue(entry: fc.Arbitrary<QueueEntry> = entryArb()) {
 const isActiveOn = (e: QueueEntry, day: string) =>
   e.serviceDay === day && (e.status === "waiting" || e.status === "called");
 const ids = (list: QueueEntry[]) => list.map((e) => e.id);
+
+const actorArb: fc.Arbitrary<Actor> = fc.record({
+  role: fc.constantFrom("guest", "staff"),
+  userId: fc.constantFrom(...GUESTS),
+});
+
+// Call next draws from two days and favors waiting entries (3 : 1 against each other status), so
+// most queues hold two or more waiting entries on the queried day, and empty ones still occur.
+const CALL_NEXT_DAYS = [DAYS[0], DAYS[1]] as const;
+const callNextQueue = oneRestaurantQueue(
+  entryArb({
+    serviceDay: fc.constantFrom(...CALL_NEXT_DAYS),
+    status: fc.oneof(
+      { arbitrary: fc.constant("waiting" as const), weight: 3 },
+      { arbitrary: fc.constantFrom("called", "seated", "skipped", "cancelled"), weight: 4 },
+    ),
+  }),
+);
 
 // Property criteria from issue #34 (Numbering to Party size), word for word. Each becomes a
 // property-based test; see docs/plans/34-property-tests.md.
@@ -131,9 +149,38 @@ describe("queue domain properties", () => {
       );
     });
   });
-  it.todo(
-    "Call next: for any list of one restaurant's entries with queue numbers unique per day, `callNext` by staff returns the lowest-numbered `waiting` entry of the day as `called`, returns `queue_empty` when there is none, and returns `forbidden` for a guest.",
-  );
+  describe("Call next: for any list of one restaurant's entries with queue numbers unique per day, `callNext` by staff returns the lowest-numbered `waiting` entry of the day as `called`, returns `queue_empty` when there is none, and returns `forbidden` for a guest.", () => {
+    it("calls the day's lowest-numbered waiting entry for staff, else queue_empty, and refuses guests", () => {
+      fc.assert(
+        fc.property(
+          callNextQueue,
+          fc.constantFrom(...CALL_NEXT_DAYS),
+          actorArb,
+          dateArb,
+          (entries, day, actor, now) => {
+            // A copy goes in, so a function that mutates its input cannot touch what fast-check shrinks.
+            const input = structuredClone(entries);
+            const result = queue.callNext(input, actor, now, day);
+            const lowest = entries
+              .filter((e) => e.serviceDay === day && e.status === "waiting")
+              .sort((a, b) => a.number - b.number)[0];
+
+            if (actor.role === "guest") {
+              expect(result).toEqual({ ok: false, error: { code: "forbidden" } });
+            } else if (lowest === undefined) {
+              expect(result).toEqual({ ok: false, error: { code: "queue_empty" } });
+            } else {
+              expect(result).toEqual({
+                ok: true,
+                value: { ...lowest, status: "called", statusChangedAt: now },
+              });
+            }
+            expect(input).toEqual(entries);
+          },
+        ),
+      );
+    });
+  });
   it.todo(
     "Transition table: for any entry, target status, actor, and service day, `transition` succeeds exactly when the move is in the PRD §4.2 table, the actor has the right role, a guest owns the entry, and the entry is active, and a failure has the code of the first check that fails, in the order `forbidden`, `not_found`, `invalid_transition` (plan §2.2). On success only `status` and `statusChangedAt` change, and on failure the input entry is unchanged. `seated`, `skipped`, and `cancelled` never transition.",
   );
