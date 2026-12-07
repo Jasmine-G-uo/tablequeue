@@ -208,3 +208,73 @@ A second Claude session reviewed this plan and checked its mutants with fast-che
 - Each "input unchanged" clause has its own mutant (C5, T6).
 - The todo scope (six property criteria) is confirmed by the owner; the final table lists the
   evidence for criteria 1, 8, 9, 10, and the final docs commit quotes one shrunk counterexample.
+
+## TDD record
+
+Built with `/tdd-issue` v2. All six properties passed on their first run, as the plan
+predicted, so each landed as a pin commit after its mutants failed; no domain code changed.
+Each mutant was applied to `queue.ts` in the working tree only, the property was run three
+times, and `queue.ts` was restored with `git checkout`. Every mutant failed 3/3; the commit
+bodies quote each failure.
+
+| Criterion                  | Evidence                                                                                    | Commit              |
+| -------------------------- | ------------------------------------------------------------------------------------------- | ------------------- |
+| 1 Descriptions first       | Six `it.todo`, text checked against the issue, before any property                          | `3295125`           |
+| 2 Numbering                | Pin; mutants N1–N3                                                                          | `b7d4669`           |
+| 3 Ordering                 | Pin; mutants O1–O4                                                                          | `223b040`           |
+| 4 Parties ahead            | Pin; mutants P1–P3                                                                          | `a38eed9`           |
+| 5 Call next                | Pin; mutants C1–C5                                                                          | `6822369`           |
+| 6 Transition table         | Pin; mutants T1–T6                                                                          | `f047f16`           |
+| 7 Party size               | Pin; mutants S1–S4 (property strengthened for S4, see below)                                | `55161fd`           |
+| 8 Pin commits with mutants | This plan's mutant table, predicted before the tests; each pin body lists its mutants       | `b7d4669`–`55161fd` |
+| 9 Unit project, timing     | `queue.property.test.ts` runs under `npm test` with default runs; timing and coverage below | this commit         |
+| 10 Dependency              | `fast-check` `4.11.0` exact, no `@fast-check/vitest`, npm 11.19.1 lockfile, audit clean     | `e39fc27`           |
+
+### Deviation: S4 survived at first
+
+The first party-size property drew rejected integers from `fc.integer({ max: 0 })` and
+`fc.integer({ min: 21 })`. Those ranges reach −2³¹ and 2³¹ − 1 and seldom draw exactly 0, so
+S4 (`>= MIN_PARTY` → `>= 0`) survived two of three runs. As planned for a surviving mutant, the
+property was strengthened before its pin commit: a weighted `fc.constantFrom(0, 21)` draws the
+integers just outside the range in about 18% of samples. All four S mutants were rerun after the
+change and failed 3/3.
+
+### Timing and coverage (criterion 9)
+
+| `npm test` (Vitest duration, 3 runs) | Before (`b658aba`)     | After (`55161fd`)      |
+| ------------------------------------ | ---------------------- | ---------------------- |
+| Runs                                 | 1.93 s, 1.79 s, 1.76 s | 1.81 s, 1.74 s, 1.84 s |
+| Median                               | 1.79 s                 | 1.81 s                 |
+| Tests                                | 265 in 13 files        | 272 in 14 files        |
+
+`npm test` takes about 0.02 s longer (median), which is within run-to-run noise: Vitest runs
+the files in parallel, and `queue.property.test.ts` alone takes about 0.22 s (three runs: 218,
+219, 216 ms) with fast-check's default 100 runs per property. `npm run test:coverage` passes,
+and `src/lib/queue/**` stays at 100% (above its 90% threshold).
+
+### A shrunk counterexample
+
+Mutant C2 makes `callNext` call the **highest**-numbered waiting entry. fast-check found a
+failing queue on its first sample and shrank it in 59 steps to the smallest case that shows the
+bug: two waiting entries, numbers 1 and 2, on the queried day, and a staff actor
+(ids and timestamps shrink to their minimums):
+
+```text
+Property failed after 1 tests
+{ seed: -1756361437, path: "0:1:2:2:…:5:5", endOnFailure: true }
+Counterexample: [[
+  {"id":"00000000-0000-1000-8000-000000000000", …, "serviceDay":"2026-11-19","number":1,"status":"waiting", …},
+  {"id":"00000000-0000-1000-8000-000000000001", …, "serviceDay":"2026-11-19","number":2,"status":"waiting", …}
+], "2026-11-19", {"role":"staff","userId":"11111111-1111-4111-8111-111111111111"},
+   new Date("2026-01-01T00:00:00.000Z")]
+Shrunk 59 time(s)
+```
+
+The expected result calls entry 1; the mutant called entry 2.
+
+### Final checks
+
+On `55161fd`: lint, format:check, typecheck, `npm test` (272 passed), `npm run test:coverage`,
+`npm run test:integration` (25 passed, against this worktree's own `tablequeue_test34`
+database), `npm run build`, `npx npm@11.19.1 audit --audit-level=high` (exit 0; one existing
+low finding), and `npx npm@11.19.1 ci --dry-run` (lockfile in sync).
