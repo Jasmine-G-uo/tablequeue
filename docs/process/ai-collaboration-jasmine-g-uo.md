@@ -27,9 +27,9 @@ reviewer would send back.
 then does the writer implement, and the reviewer reviews the code. The writer may push and open the
 pull request only after the reviewer approves. Merging stays with me.
 
-**Result.** Every one of my Sprint 2 PRs was approved by the reviewer before it was pushed. For example, the
-#9 plan took two rounds and the code one ([#19]). #21 had no plan file; its one-line plan was in
-the issue, and the reviewer reviewed the change ([#22]). The partner's reviews of
+**Result.** Every one of my Sprint 2 PRs was approved by the reviewer before it was pushed. For
+example, the #9 plan took two rounds and the code one ([#19]). #21 had no plan file; its one-line
+plan was in the issue, and the reviewer reviewed the change ([#22]). The partner's reviews of
 [#18], [#19], [#20], [#22] and [#24] found no blocking issues.
 
 ### 2. Design options before UI code
@@ -99,9 +99,9 @@ part ([#12], [#20]).
 ### 7. Pre-review gates before anything is pushed
 
 **Situation.** Once [#13] merged, the project had `/review-pr` and the `security-reviewer` agent.
-On [#23], my partner's Playwright run of the guest flow had found three problems the tests
-missed: the screen-reader status still said the table was ready after seating, `next dev` logged a
-prerender error, and two bcrypt tests timed out on a slower machine. Our own final checks in the
+On [#23], my partner's Playwright run of the guest flow had found three problems: the
+screen-reader status still said the table was ready after seating, `next dev` logged a prerender
+error, and two bcrypt tests timed out on a slower machine. Our own final checks in the
 real app then found a fourth: a message that never appeared after a stale Leave.
 
 **Direction.** Before any push, the writer runs `security-reviewer` and the `/review-pr`
