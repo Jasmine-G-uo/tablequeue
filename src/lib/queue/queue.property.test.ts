@@ -68,6 +68,23 @@ const callNextQueue = oneRestaurantQueue(
   }),
 );
 
+// PRD §4.2, copied here so the transition oracle does not read the code under test.
+const ALLOWED = new Set([
+  "waiting->called",
+  "waiting->cancelled",
+  "called->seated",
+  "called->skipped",
+  "called->cancelled",
+]);
+const ROLE_FOR_TARGET: Record<QueueStatus, Actor["role"] | undefined> = {
+  waiting: undefined,
+  called: "staff",
+  seated: "staff",
+  skipped: "staff",
+  cancelled: "guest",
+};
+const FINAL: readonly QueueStatus[] = ["seated", "skipped", "cancelled"];
+
 // Property criteria from issue #34 (Numbering to Party size), word for word. Each becomes a
 // property-based test; see docs/plans/34-property-tests.md.
 describe("queue domain properties", () => {
@@ -181,9 +198,58 @@ describe("queue domain properties", () => {
       );
     });
   });
-  it.todo(
-    "Transition table: for any entry, target status, actor, and service day, `transition` succeeds exactly when the move is in the PRD §4.2 table, the actor has the right role, a guest owns the entry, and the entry is active, and a failure has the code of the first check that fails, in the order `forbidden`, `not_found`, `invalid_transition` (plan §2.2). On success only `status` and `statusChangedAt` change, and on failure the input entry is unchanged. `seated`, `skipped`, and `cancelled` never transition.",
-  );
+  describe("Transition table: for any entry, target status, actor, and service day, `transition` succeeds exactly when the move is in the PRD §4.2 table, the actor has the right role, a guest owns the entry, and the entry is active, and a failure has the code of the first check that fails, in the order `forbidden`, `not_found`, `invalid_transition` (plan §2.2). On success only `status` and `statusChangedAt` change, and on failure the input entry is unchanged. `seated`, `skipped`, and `cancelled` never transition.", () => {
+    it("succeeds exactly when table, role, owner and active day allow it, else fails with the first check", () => {
+      fc.assert(
+        fc.property(
+          entryArb(),
+          fc.constantFrom(...DAYS),
+          dateArb,
+          fc.uuid(),
+          (generated, day, now, staffId) => {
+            const otherGuest = generated.guestId === GUESTS[0] ? GUESTS[1] : GUESTS[0];
+            const actors: Record<string, Actor> = {
+              staff: { role: "staff", userId: staffId },
+              "owning guest": { role: "guest", userId: generated.guestId },
+              "other guest": { role: "guest", userId: otherGuest },
+            };
+            // Every status x target x actor in every sample, so no cell depends on chance.
+            for (const from of STATUSES) {
+              for (const to of STATUSES) {
+                for (const [who, actor] of Object.entries(actors)) {
+                  const entry: QueueEntry = { ...generated, status: from };
+                  const input = structuredClone(entry);
+                  const result = queue.transition(input, to, actor, now, day);
+                  const label = `${who}: ${from} -> ${to}, entry day ${entry.serviceDay}, day ${day}`;
+                  const role = ROLE_FOR_TARGET[to];
+                  const active =
+                    entry.serviceDay === day && (from === "waiting" || from === "called");
+
+                  if (role !== undefined && actor.role !== role) {
+                    expect(result, label).toEqual({ ok: false, error: { code: "forbidden" } });
+                  } else if (actor.role === "guest" && actor.userId !== entry.guestId) {
+                    expect(result, label).toEqual({ ok: false, error: { code: "not_found" } });
+                  } else if (!active || !ALLOWED.has(`${from}->${to}`)) {
+                    expect(result, label).toEqual({
+                      ok: false,
+                      error: { code: "invalid_transition", from, to },
+                    });
+                  } else {
+                    expect(result, label).toEqual({
+                      ok: true,
+                      value: { ...entry, status: to, statusChangedAt: now },
+                    });
+                  }
+                  if (!result.ok) expect(input, label).toEqual(entry);
+                  if (FINAL.includes(from)) expect(result.ok, label).toBe(false);
+                }
+              }
+            }
+          },
+        ),
+      );
+    });
+  });
   it.todo(
     "Party size: `validatePartySize` accepts exactly the integers 1 to 20 and rejects every other generated value (other numbers, strings, `null`, `undefined`, objects).",
   );
