@@ -9,6 +9,9 @@ const config = {
   // tests; the integration project (and its PostgreSQL globalSetup) never loads.
   vitest: { configFile: "vitest.stryker.config.mts" },
   mutate: ["src/lib/queue/**/*.ts", "!src/lib/queue/**/*.test.ts"],
+  // Stryker copies the project into .stryker-tmp/ without reading .gitignore; keep secrets and
+  // local tool state out of that copy (the queue tests need none of it).
+  ignorePatterns: [".env*", ".vercel", "*.pem", ".claude", ".playwright-mcp"],
   coverageAnalysis: "perTest",
   reporters: ["clear-text", "progress", "html", "json"],
   clearTextReporter: { reportTests: false, logTests: false },
