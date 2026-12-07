@@ -255,3 +255,18 @@ Only step 3 calls the model.
 | 5 Unchanged                   | `git diff main -- .github/workflows/claude-review.yml` shows no change to tools, permissions, or the injection paragraph |
 | 6 PR body                     | The PR body links the runs from proof steps 1–4                                                                          |
 | 7 and 8 Docs                  | The diffs of `security.md`, `CLAUDE.md`, and `workflow.md`                                                               |
+
+## Verification record
+
+PR #37. The workflow was turned on just before the PR was opened (2026-12-07 05:58 UTC).
+
+| Proof step                 | Run                                                                                | Result                                                                                                                                                                                                      |
+| -------------------------- | ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1 Opened as a draft        | [47760243876](https://github.com/Jasmine-G-uo/tablequeue/actions/runs/47760243876) | `pull_request`, job skipped by the job-level `if`; no model call                                                                                                                                            |
+| 2 Dispatched while a draft | [47760270973](https://github.com/Jasmine-G-uo/tablequeue/actions/runs/47760270973) | `workflow_dispatch` accepted before merge (`--ref` the branch). "Find the pull request" succeeded, checkout and the action were skipped (draft line in the job summary); no model call                      |
+| 3 `gh pr ready 37`         | [47760317358](https://github.com/Jasmine-G-uo/tablequeue/actions/runs/47760317358) | `ready_for_review`, init line `"model": "claude-sonnet-5-5"`, `num_turns` 9, `is_error` false, one advisory comment ([comment](https://github.com/Jasmine-G-uo/tablequeue/pull/37#issuecomment-7473332013)) |
+| 4 Push of this record      | (none expected)                                                                    | Recorded in the PR body                                                                                                                                                                                     |
+
+This PR's own Sonnet review took 9 turns, inside the 8–11 range of the earlier Opus runs and
+under the limit of 15. Its one blocking item was the PR body's unfilled proof placeholders,
+filled after this push.
