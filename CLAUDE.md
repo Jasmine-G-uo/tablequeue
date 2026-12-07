@@ -21,6 +21,7 @@ Auth.js · Vitest · Vercel. Node 24 (`.nvmrc`).
 - Team workflow (sprints, issues, branches, PRs, review): @docs/claude/workflow.md
 - Security rules, OWASP Top 10, Definition of Done: @docs/claude/security.md
 - Context management (`/clear`, `/compact`, `--continue`, subagents): @docs/claude/context-management.md
+- Auto-memory versus the repository docs, and what goes where: @docs/claude/memory.md
 - Next.js 16 agent rules (maintained by `next dev`): @AGENTS.md
 
 ## Commands
