@@ -250,7 +250,40 @@ describe("queue domain properties", () => {
       );
     });
   });
-  it.todo(
-    "Party size: `validatePartySize` accepts exactly the integers 1 to 20 and rejects every other generated value (other numbers, strings, `null`, `undefined`, objects).",
-  );
+  describe("Party size: `validatePartySize` accepts exactly the integers 1 to 20 and rejects every other generated value (other numbers, strings, `null`, `undefined`, objects).", () => {
+    it("accepts every integer from 1 to 20", () => {
+      fc.assert(
+        fc.property(fc.integer({ min: 1, max: 20 }), (size) => {
+          expect(queue.validatePartySize(size)).toEqual({ ok: true, value: size });
+        }),
+      );
+    });
+
+    it("rejects every other generated value", () => {
+      fc.assert(
+        fc.property(
+          fc.oneof(
+            // The integers just outside the range, weighted so every run draws them several times;
+            // the wide ranges below rarely hit exactly 0 or 21.
+            { arbitrary: fc.constantFrom(0, 21), weight: 2 },
+            fc.integer({ max: 0 }),
+            fc.integer({ min: 21 }),
+            fc.double({ min: 1, max: 20, noInteger: true }),
+            fc.constantFrom(Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY),
+            fc.string(),
+            fc.integer({ min: 1, max: 20 }).map(String),
+            fc.constant(null),
+            fc.constant(undefined),
+            fc.object(),
+          ),
+          (value) => {
+            expect(queue.validatePartySize(value)).toEqual({
+              ok: false,
+              error: { code: "invalid_party_size" },
+            });
+          },
+        ),
+      );
+    });
+  });
 });
