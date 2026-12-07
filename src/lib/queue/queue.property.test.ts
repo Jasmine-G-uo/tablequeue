@@ -39,6 +39,17 @@ function entryArb(
   });
 }
 
+/** One restaurant's entries (AD-2) with unique ids and queue numbers unique per day. */
+function oneRestaurantQueue(entry: fc.Arbitrary<QueueEntry> = entryArb()) {
+  return fc.uniqueArray(entry, {
+    comparator: (a, b) => a.id === b.id || (a.serviceDay === b.serviceDay && a.number === b.number),
+  });
+}
+
+const isActiveOn = (e: QueueEntry, day: string) =>
+  e.serviceDay === day && (e.status === "waiting" || e.status === "called");
+const ids = (list: QueueEntry[]) => list.map((e) => e.id);
+
 // Property criteria from issue #34 (Numbering to Party size), word for word. Each becomes a
 // property-based test; see docs/plans/34-property-tests.md.
 describe("queue domain properties", () => {
@@ -68,9 +79,38 @@ describe("queue domain properties", () => {
       );
     });
   });
-  it.todo(
-    "Ordering: for any list of one restaurant's entries (AD-2) with queue numbers unique per day, `activeQueue` returns exactly the `waiting` and `called` entries of the given day, in strictly increasing queue-number order, and the result does not change when the input list is shuffled or the `joinedAt` times are changed.",
-  );
+  describe("Ordering: for any list of one restaurant's entries (AD-2) with queue numbers unique per day, `activeQueue` returns exactly the `waiting` and `called` entries of the given day, in strictly increasing queue-number order, and the result does not change when the input list is shuffled or the `joinedAt` times are changed.", () => {
+    it("returns the day's waiting and called entries by number, whatever the input order or join times", () => {
+      fc.assert(
+        fc.property(
+          oneRestaurantQueue().chain((entries) =>
+            fc.tuple(
+              fc.constant(entries),
+              fc.shuffledSubarray(entries, { minLength: entries.length }),
+              fc.array(dateArb, { minLength: entries.length, maxLength: entries.length }),
+            ),
+          ),
+          fc.constantFrom(...DAYS),
+          ([entries, shuffled, otherJoinTimes], day) => {
+            const result = queue.activeQueue(entries, day);
+            const numbers = result.map((e) => e.number);
+
+            expect(new Set(ids(result))).toEqual(
+              new Set(ids(entries.filter((e) => isActiveOn(e, day)))),
+            );
+            expect(result).toHaveLength(entries.filter((e) => isActiveOn(e, day)).length);
+            // Strictly increasing: sorted ascending with no repeats.
+            expect(numbers).toEqual([...numbers].sort((a, b) => a - b));
+            expect(new Set(numbers).size).toBe(numbers.length);
+
+            expect(ids(queue.activeQueue(shuffled, day))).toEqual(ids(result));
+            const rejoined = entries.map((e, i) => ({ ...e, joinedAt: otherJoinTimes[i] }));
+            expect(ids(queue.activeQueue(rejoined, day))).toEqual(ids(result));
+          },
+        ),
+      );
+    });
+  });
   it.todo(
     "Parties ahead: for any list of one restaurant's entries with queue numbers unique per day, `partiesAhead` of a `waiting` entry of the day equals the number of `waiting` entries listed before it in `activeQueue`, and is `null` for every other entry.",
   );
