@@ -165,14 +165,27 @@ LIMIT 1 FOR UPDATE SKIP LOCKED`, then the compare-and-set above, in one transact
 
 #2 and #3 share only the conventions in §2.1 and can be developed in parallel.
 
-### 3.2 Backlog (later P3 sprints)
+### 3.2 Sprint 2
 
-- Queue persistence and API (queue-service) — US-02..US-06 server side, including race tests.
-- Guest join/status/cancel pages — US-02..US-04.
-- Staff queue page — US-05, US-06.
-- Staff seed script and role-based protection end to end.
-- Playwright E2E for the guest and staff happy paths.
-- Vercel preview and production deploys, AI PR review, security scanning gates.
+Owners, points, the order of work, and file ownership are in
+[process/sprint-2.md](process/sprint-2.md).
+
+| Issue | Title                                                                     | Module(s)                                | Branch                                           | Depends on                 |
+| ----- | ------------------------------------------------------------------------- | ---------------------------------------- | ------------------------------------------------ | -------------------------- |
+| #12   | HW5: `/tdd-issue` skill (v1 → v2) and PostgreSQL MCP                      | tooling                                  | `chore/12-tdd-skill-v1`, `chore/12-tdd-skill-v2` | —                          |
+| #9    | Queue schema, service day, and shared queue helpers                       | db, queue-service                        | `feature/9-queue-schema`                         | #12 pull request 1         |
+| #13   | Claude Code quality tools: review skill, hooks, security agent, AI review | tooling, CI                              | `chore/13-claude-quality-tools`                  | —                          |
+| #14   | Guest joins, follows, and cancels a queue entry                           | queue-service, guest-ui                  | `feature/14-guest-queue`                         | #9; pull request after #13 |
+| #15   | Staff runs the queue                                                      | db (staff seed), queue-service, staff-ui | `feature/15-staff-queue`                         | #9; pull request after #13 |
+| #16   | Deploy to Vercel with Neon PostgreSQL                                     | db, deployment                           | `chore/16-deploy`                                | production check: #14, #15 |
+| #17   | E2E test in CI, merged coverage, and README                               | CI, docs                                 | `chore/17-e2e-coverage-readme`                   | #14, #15                   |
+| #11   | Sprint records                                                            | docs                                     | `docs/11-*` (one branch per pull request)        | —                          |
+| #21   | Fix critical cross-spawn advisory failing the dependency audit            | dependencies                             | `chore/21-audit-fix`                             | —                          |
+| #25   | Lockfile entries without resolved/integrity                               | dependencies                             | `chore/25-lockfile-integrity`                    | —                          |
+| #28   | HW5: `/review-pr` v1 → v2 and Playwright MCP                              | tooling                                  | `chore/28-review-pr-v2`                          | #13                        |
+
+#14 and #15 share only the #9 helpers and can be developed in parallel, each in its own worktree.
+#10 (integration-test coverage) is folded into #17.
 
 ## 4. Risks
 
