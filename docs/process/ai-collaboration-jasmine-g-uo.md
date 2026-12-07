@@ -29,8 +29,8 @@ pull request only after the reviewer approves. Merging stays with me.
 
 **Result.** Every one of my Sprint 2 PRs was approved by the reviewer before it was pushed. For
 example, the [#9] plan took two rounds and the code one ([#19]). [#21] had no plan file; its
-one-line plan was in the issue, and the reviewer reviewed the change ([#22]). The partner's reviews of
-[#18], [#19], [#20], [#22] and [#24] found no blocking issues.
+one-line plan was in the issue, and the reviewer reviewed the change ([#22]). The partner's
+reviews of [#18], [#19], [#20], [#22] and [#24] found no blocking issues.
 
 ### 2. Design options before UI code
 
