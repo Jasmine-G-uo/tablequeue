@@ -82,3 +82,110 @@ auto-memory and later moved into the docs. The owner chooses (Delivery).
   no account names, nothing about who did what, and no real home path (issue criterion 4).
 - `CLAUDE.md` is loaded into every session, and so is anything it `@`-imports. `memory.md` and the
   OWASP summary are kept short.
+
+## Plan
+
+### Files
+
+| File                                | Change                                                                       | Criteria |
+| ----------------------------------- | ---------------------------------------------------------------------------- | -------- |
+| `docs/claude/memory.md`             | New: where auto-memory lives, how it is organized, what goes where, example  | 1–4      |
+| `CLAUDE.md`                         | One "Context (imported)" line for `memory.md`; a 4-line OWASP Top 10 section | 5, 6     |
+| `docs/claude/context-management.md` | The auto-memory line (line 20) links to `memory.md`                          | 5        |
+| `docs/plans/36-auto-memory.md`      | This plan; commits and verification recorded at the end                      | —        |
+
+No code, test, config, or dependency changes.
+
+### `docs/claude/memory.md` outline (about 60 lines; `CLAUDE.md` imports it into every session)
+
+1. **Where auto-memory lives** (criterion 1): `~/.claude/projects/<project>/memory/`, one per user
+   and per project. `<project>` comes from the git repository, so every worktree of this
+   repository (Orca workspaces, `git worktree add`) shares one directory; documented, and observed
+   here. Machine-local: not in git, not on the other partner's machine or in cloud sessions, never
+   reviewed. `/memory` shows the files and opens the folder. "Checked against
+   <https://code.claude.com/docs/en/memory> on 2026-12-06."
+2. **How this project organizes it** (criterion 1): `MEMORY.md` is an index, one line per memory
+   (a link and a short hook), and only the first 200 lines or 25 KB load at session start; one
+   topic per file with `name` / `description` / `type` frontmatter (`user`, `feedback`,
+   `project`, `reference`), read on demand; update an existing file instead of adding a duplicate,
+   delete a memory that turns out wrong.
+3. **Auto-memory versus the repository docs** (criterion 1): a small table. Auto-memory: one
+   machine, written by Claude, seen by one person, not reviewed, `MEMORY.md` loaded each session.
+   `CLAUDE.md` and `docs/claude/*.md`: checked in, written by the team, seen by both partners and
+   CI, reviewed in pull requests, loaded every session through `CLAUDE.md`'s imports.
+4. **What goes where** (criterion 2): team rules, architecture, decisions, and anything the
+   partner needs go in the repository docs; auto-memory holds working preferences and context that
+   help one person's sessions (how much to explain, where an out-of-repo draft lives). A memory
+   that turns out to matter to both partners moves into the docs in a pull request; afterwards the
+   docs are the source of truth and the memory file is trimmed to a pointer or deleted. No
+   secrets, passwords, or tokens in memory either (plain text on disk, `security.md`).
+5. **Example** (criterion 3): the owner's choice from Explore; recommended candidate 1, in neutral
+   words: a project fact, where it was kept, when and why it moved, and the commit that moved it.
+
+Criterion 4 applies to the whole file: no names, emails, account names, or real home paths; only
+the generic `~/.claude/projects/<project>/memory/`.
+
+### `CLAUDE.md`
+
+- "Context (imported)" gets one line after the context-management line:
+  `- Auto-memory versus the repository docs, and what goes where: @docs/claude/memory.md`.
+- A new `## Security (OWASP Top 10)` section after "Key invariants", in the order the criterion
+  lists, four bullets of one line each (at most 100 characters; Prettier keeps Markdown prose as
+  written). Draft, trimmed to fit when written:
+
+  ```markdown
+  - **A01 access:** `requireGuest` / `requireStaff` in every action; ownership from the session.
+  - **A03 injection:** parameterized SQL only; every request body validated at the boundary.
+  - **A02/A05/A07 auth and secrets:** salted hashes, throttled sign-in, 8 h sessions, CSRF; no secrets in git.
+  - **A06/A08 gates:** `npm audit` in CI, secret scanning with push protection. Full table: [security.md](docs/claude/security.md).
+  ```
+
+### `docs/claude/context-management.md`
+
+Line 20 becomes: "Claude Code's auto-memory keeps one person's cross-session working context;
+what belongs there and what belongs in these files is in [memory.md](memory.md)." This also
+drops "team preferences", which now belong in the docs.
+
+### No test files (decision for review)
+
+`testing.md` makes red → green mandatory for behavior changes. This issue changes only Markdown:
+no code path, so no `it.todo`, red, or green commits, as in the other docs-only work (#12's HW5
+records, #28). A test that greps the docs for phrases would pin wording, not behavior, and a
+permanent link checker is not asked for by the issue. Each criterion is verified by the checks
+below instead, and the results are recorded in this file.
+
+### Commits
+
+1. `docs(claude): add memory.md on auto-memory and the repository docs (#36)` — criteria 1–4.
+2. `docs(claude): link memory.md from CLAUDE.md and context-management.md (#36)` — criterion 5.
+3. `docs(claude): summarize the OWASP Top 10 in CLAUDE.md (#36)` — criterion 6.
+4. `docs(plan): record commits and verification (#36)` — the commit table and check results.
+
+### Verification
+
+1. Self-check before every commit:
+   `npm run lint && npm run format:check && npm run typecheck && npm test`. Before review, also
+   `npm run test:coverage`, `npm run test:integration` (own test database), and `npm run build`,
+   although nothing here can change their result.
+2. Criteria 1–3: read `memory.md` against each clause of the criterion, and each memory fact
+   against the quotes in Explore.
+3. Criterion 4: a case-insensitive `grep` of the changed files for `/Users/`, an email pattern,
+   and the team's personal and account names (the name pattern is kept outside the repository, so
+   the names are not committed here); finds nothing.
+4. Criterion 5: `grep -n "memory.md"` on `CLAUDE.md` (inside "Context (imported)") and on
+   `context-management.md`.
+5. Criterion 6: the section is four lines, in the criterion's order, and links `security.md`.
+6. Criterion 7: `npm run format:check` passes; every relative link and `@` import added resolves
+   to a file on the branch (a one-off check from the scratchpad, not committed).
+7. Before code review: the `security-reviewer` agent and the `/review-pr` C.L.E.A.R. checklist in
+   a fresh read-only subagent on `git diff origin/main...HEAD`.
+
+### Owner decisions
+
+- **The example** (Delivery: "Choose the example with the owner"): candidate 1 is recommended.
+- **No test files** for a docs-only issue (above).
+
+### Not in scope
+
+- Moving other auto-memory facts into the docs, editing anyone's auto-memory, or changing
+  `security.md`'s table.
