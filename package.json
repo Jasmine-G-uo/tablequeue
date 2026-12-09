@@ -15,6 +15,7 @@
     "test:coverage": "vitest run --project unit --coverage --passWithNoTests",
     "test:watch": "vitest --project unit",
     "db:migrate": "node --env-file-if-exists=.env.local scripts/migrate.mjs",
+    "db:seed-staff": "node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/seed-staff.mjs",
     "vercel-build": "npm run db:migrate && npm run build"
   },
   "dependencies": {
