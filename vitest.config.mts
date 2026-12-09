@@ -59,6 +59,10 @@ export default defineConfig({
           branches: 90,
           statements: 90,
         },
+        // Whole modules on the merged unit + integration report (#17, course minimum 70%). Each glob
+        // is checked on its own files, so the 90% lines for the unit-tested files still apply.
+        "src/lib/auth/**": { lines: 80, functions: 80, branches: 80, statements: 80 },
+        "src/lib/queue-service/**": { lines: 80, functions: 80, branches: 80, statements: 80 },
         // Queue service (#9): the unit-tested files. entries.ts runs against PostgreSQL in the
         // integration project, counted since #17.
         "src/lib/queue-service/{service-day,http}.ts": {
