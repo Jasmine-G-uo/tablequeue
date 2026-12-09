@@ -178,3 +178,63 @@ runs use a separate test database so they don't collide with other worktrees sha
 - `CLAUDE.md` gets the `npm run test:e2e` line (criterion 6), and the README's scripts table and
   setup get `db:seed-staff` and `test:e2e`.
 - Partner review before merge; `Closes #17` only when all six criteria pass in CI.
+
+## Implementation (criteria 3–5)
+
+The user chose **N = 80** (2026-12-09). Base: `main` at `b658aba`.
+
+| Phase     | Commit                                                                                                                        |
+| --------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| Explore   | [`1ece0f1`](https://github.com/Jasmine-G-uo/tablequeue/commit/1ece0f13be963ff2507bdab0ee7a9050b288a10b) findings              |
+| Plan      | [`99d1fd5`](https://github.com/Jasmine-G-uo/tablequeue/commit/99d1fd535acb6c161ddc9022a162741a35f0985a) plan                  |
+| Implement | [`0005b79`](https://github.com/Jasmine-G-uo/tablequeue/commit/0005b792501ee216f955101ab8f0473ef9349264) one merged report (3) |
+| Implement | [`0114ddc`](https://github.com/Jasmine-G-uo/tablequeue/commit/0114ddc1a9495921ba82fbf18ffc3d4e46e76b09) 80% module gates (4)  |
+| Implement | [`5436612`](https://github.com/Jasmine-G-uo/tablequeue/commit/5436612d81ef4f1a443d6b9d77d69e77043f1374) README (5)            |
+
+### Change from the plan
+
+- **`sequence.groupOrder`** (unit 0, integration 1) in `vitest.config.mts`. The first merged
+  `npm run test:coverage` runs failed on bcrypt-heavy tests in `authenticate.integration.test.ts`
+  hitting the 5 s timeout: by default Vitest runs both projects at once, so the unit project's
+  bcrypt tests and the integration project's compete for the same 4 cores. With `groupOrder`
+  the unit files finish first (0–5.9 s) and the integration files start after (6.1 s), still in
+  one run with one report. No test or timeout changed. Under heavy load from other sessions (load
+  average 8–16) the same integration tests also time out when run alone with
+  `npm run test:integration` on `main`, so some of this is the machine. CI runners have not
+  shown it.
+- The new threshold lines sit between the existing auth and queue-service lines, not at the end,
+  so #23's lines appended at the end merge without a textual conflict.
+
+### Verification
+
+- `npm run test:coverage` (both projects, PostgreSQL 17, separate local test database): 18 files,
+  290 tests passed, exit 0; statements 94.67%, branches 93.68%, functions 93.47%, lines 94.24%;
+  every threshold met.
+- The gate fails on a drop, two ways (output in the body of `0114ddc`):
+  - unit-only coverage, `npx vitest run --project unit --coverage`: exit 1, all four metrics
+    below 80% for both `src/lib/auth/**` and `src/lib/queue-service/**`;
+  - merged run with two untested functions added to `queue-service/restaurant.ts` (working tree
+    only, restored): exit 1, functions 71.42% and branches 60% for `src/lib/queue-service/**`.
+- `ci.yml` parses; the `unit` job ("Unit tests + coverage") now has the `postgres:17` service,
+  and all six required check names are unchanged.
+- Self-check (`lint`, `format:check`, `typecheck`, `npm test`) passed before each commit.
+- Every relative link in `README.md` resolves.
+
+### Not verified yet
+
+- **CI:** nothing is pushed. After the push, check that "Unit tests + coverage" runs both
+  projects and passes, and that its `coverage` artifact covers `entries.ts`, `users.ts`,
+  `throttle.ts`, and `authenticate.ts`.
+- **Mermaid diagram:** checked by hand only (quoted labels, `-->|"…"|` edge labels). Running
+  Mermaid's parser locally was not allowed in this session; look at `README.md` in GitHub's
+  rendered view after the push.
+
+### Next
+
+- Merge `main` after #31 and #40 land and keep both of their README additions (the
+  AI-collaboration link; `test:mutation` with the mutation score). After #23: keep its three 90%
+  lines and rerun `npm run test:coverage`.
+- After #15: add `npm run db:seed-staff` to the README setup, then criteria 1, 2, and 6 as planned
+  above.
+- Possible follow-up for the owner: merge the `unit` and `integration` jobs into one
+  "Tests + coverage (PostgreSQL)" job, which needs the required checks updated first.
