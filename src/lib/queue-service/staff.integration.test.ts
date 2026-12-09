@@ -1,12 +1,17 @@
 import { randomUUID } from "node:crypto";
+import { Pool } from "pg";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import type { QueueEntry, QueueStatus } from "@/lib/queue/queue";
 import { createTestPool, truncate } from "../../../test/db";
+import { testDatabaseUrl } from "../../../test/env";
 import { QUEUE_ENTRY_COLUMNS } from "./entries";
+import type { ServiceResult } from "./errors";
 import { RESTAURANT_ID } from "./restaurant";
 import { callNextEntry, staffQueue } from "./staff";
 
 const pool = createTestPool();
+// A separate one-connection pool for a race test's blocker, so it never starves the calls.
+const blockerPool = new Pool({ connectionString: testDatabaseUrl(), max: 1 });
 // 16:00 UTC on the 20th is 01:00 on the 21st in Tokyo, the zone the unit tests use.
 const TODAY = "2026-11-21";
 const YESTERDAY = "2026-11-20";
@@ -49,8 +54,46 @@ async function insertEntry(row: {
   return rows[0];
 }
 
+/** The promise's value, or "timed out" if it takes longer than `ms` (the promise keeps running). */
+async function within<T>(ms: number, promise: Promise<T>): Promise<T | "timed out"> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<"timed out">((resolve) => {
+    timer = setTimeout(() => resolve("timed out"), ms);
+  });
+  try {
+    return await Promise.race([promise, timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * Runs `call` while another transaction holds a row lock on `lockedId`, as a second tablet's call
+ * next or a guest's cancel would. The lock is released in `finally`, and a call still pending
+ * then is awaited, so no test leaves work running into the next one.
+ */
+async function whileLocked(
+  lockedId: string,
+  call: () => Promise<ServiceResult<QueueEntry>>,
+): Promise<ServiceResult<QueueEntry> | "timed out"> {
+  const blocker = await blockerPool.connect();
+  let pending: Promise<ServiceResult<QueueEntry>> | undefined;
+  try {
+    await blocker.query("BEGIN");
+    await blocker.query("SELECT id FROM queue_entries WHERE id = $1 FOR UPDATE", [lockedId]);
+    pending = call();
+    return await within(2000, pending);
+  } finally {
+    await blocker.query("ROLLBACK");
+    blocker.release();
+    await pending?.catch(() => undefined);
+  }
+}
+
+const callAsStaff = () => callNextEntry(pool, { staffId: STAFF_ID, now: NOW, serviceDay: TODAY });
+
 beforeEach(() => truncate(pool, ["queue_entries", "queue_counters", "users"]));
-afterAll(() => pool.end());
+afterAll(() => Promise.all([pool.end(), blockerPool.end()]));
 
 // Acceptance criteria from issue #15 (US-05, US-06, plan §2.3).
 describe("staff queue service (PostgreSQL)", () => {
@@ -101,9 +144,54 @@ describe("staff queue service (PostgreSQL)", () => {
       expect(await allEntries()).toEqual(before);
     });
   });
-  it.todo(
-    '**Call next race:** Two "Call next" presses at the same moment call two different entries, or, if only one entry is waiting, one succeeds and the other returns `queue_empty`.',
-  );
+  describe('**Call next race:** Two "Call next" presses at the same moment call two different entries, or, if only one entry is waiting, one succeeds and the other returns `queue_empty`.', () => {
+    it("two presses at the same moment with two parties waiting call both, one each", async () => {
+      const waiting1 = await insertEntry({ number: 1, status: "waiting" });
+      const waiting2 = await insertEntry({ number: 2, status: "waiting" });
+
+      const results = await Promise.all([callAsStaff(), callAsStaff()]);
+
+      const calledIds = results.map((r) => (r.ok ? r.value.id : r.error.code));
+      expect(calledIds.sort()).toEqual([waiting1.id, waiting2.id].sort());
+      expect((await allEntries()).map((e) => e.status)).toEqual(["called", "called"]);
+    });
+
+    it("two presses at the same moment with one party waiting: one calls it, the other gets queue_empty", async () => {
+      const waiting1 = await insertEntry({ number: 1, status: "waiting" });
+
+      const results = await Promise.all([callAsStaff(), callAsStaff()]);
+
+      const called = { ...waiting1, status: "called", statusChangedAt: NOW };
+      expect(results).toEqual(
+        expect.arrayContaining([
+          { ok: true, value: called },
+          { ok: false, error: { code: "queue_empty" } },
+        ]),
+      );
+      expect(await allEntries()).toEqual([called]);
+    });
+
+    // Forced overlap: the other press holds the lowest waiting row, so this one must not wait.
+    it("while another press holds the lowest waiting entry, a press calls the next one without waiting", async () => {
+      const waiting1 = await insertEntry({ number: 1, status: "waiting" });
+      const waiting2 = await insertEntry({ number: 2, status: "waiting" });
+
+      const result = await whileLocked(waiting1.id, callAsStaff);
+
+      const called2 = { ...waiting2, status: "called", statusChangedAt: NOW };
+      expect(result).toEqual({ ok: true, value: called2 });
+      expect(await allEntries()).toEqual([waiting1, called2]);
+    });
+
+    it("while another press holds the only waiting entry, a press gets queue_empty without waiting", async () => {
+      const waiting1 = await insertEntry({ number: 1, status: "waiting" });
+
+      const result = await whileLocked(waiting1.id, callAsStaff);
+
+      expect(result).toEqual({ ok: false, error: { code: "queue_empty" } });
+      expect(await allEntries()).toEqual([waiting1]);
+    });
+  });
   it.todo(
     "**Seat / skip:** A `called` entry can be marked `seated` or `skipped`, and it leaves the active list.",
   );
