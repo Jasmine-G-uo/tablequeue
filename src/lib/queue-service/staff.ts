@@ -5,6 +5,9 @@ import { compareAndSetStatus, loadQueue, QUEUE_ENTRY_COLUMNS } from "./entries";
 import type { ServiceResult } from "./errors";
 import { RESTAURANT_ID } from "./restaurant";
 
+/** Any UUID in its canonical text form; anything else must not reach a `uuid` column (22P02). */
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 /**
  * The staff list (PRD US-05): today's waiting and called entries in queue-number order. The same
  * domain `activeQueue` feeds the guest's parties-ahead count, so the two views cannot disagree.
@@ -42,4 +45,34 @@ export async function callNextEntry(
     // Cannot lose while this transaction holds the row; a `conflict` would pass through unchanged.
     return compareAndSetStatus(tx, { id: next.value.id, from: "waiting", to: "called", now });
   });
+}
+
+/**
+ * Seat or skip (PRD US-06). The entry id comes from the staff form, so it is checked before any
+ * query, and the lookup stays inside this restaurant; anything else is `not_found`. Staff may act
+ * on any entry of the restaurant, so there is no owner check. The compare-and-set applies the
+ * change only if the entry is still called (a lost race is `conflict`).
+ */
+export async function markEntry(
+  db: Queryable,
+  input: {
+    staffId: string;
+    entryId: unknown;
+    to: "seated" | "skipped";
+    now: Date;
+    serviceDay: string;
+  },
+): Promise<ServiceResult<QueueEntry>> {
+  if (typeof input.entryId !== "string" || !UUID.test(input.entryId)) {
+    return { ok: false, error: { code: "not_found" } };
+  }
+  const { rows } = await db.query<QueueEntry>(
+    `SELECT ${QUEUE_ENTRY_COLUMNS}
+       FROM queue_entries
+      WHERE id = $1 AND restaurant_id = $2`,
+    [input.entryId, RESTAURANT_ID],
+  );
+  const entry = rows[0];
+  if (!entry) return { ok: false, error: { code: "not_found" } };
+  return compareAndSetStatus(db, { id: entry.id, from: "called", to: input.to, now: input.now });
 }
