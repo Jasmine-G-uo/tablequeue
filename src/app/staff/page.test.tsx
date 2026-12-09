@@ -6,12 +6,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const auth = vi.fn();
 const staffQueue = vi.fn();
 const callNextAction = vi.fn();
+const seatAction = vi.fn();
+const skipAction = vi.fn();
 const StaffQueueView = vi.fn<(props: object) => null>(() => null);
 const pool = { name: "test pool" };
 vi.mock("@/auth", () => ({ auth }));
 vi.mock("@/lib/db/pool", () => ({ getPool: () => pool }));
 vi.mock("@/lib/queue-service/staff", () => ({ staffQueue }));
-vi.mock("./actions", () => ({ callNextAction }));
+vi.mock("./actions", () => ({ callNextAction, seatAction, skipAction }));
 vi.mock("./staff-queue-view", () => ({ StaffQueueView }));
 
 const { default: StaffPage } = await import("./page");
@@ -68,6 +70,20 @@ describe("staff queue page", () => {
       await renderStaffQueue();
 
       expect(StaffQueueView.mock.calls[0][0]).toMatchObject({ callNext: callNextAction });
+    });
+  });
+
+  describe("**Seat / skip:** A `called` entry can be marked `seated` or `skipped`, and it leaves the active list.", () => {
+    it("gives the view the seat and skip server actions", async () => {
+      auth.mockResolvedValue({ user: { id: STAFF_ID, role: "staff" } });
+      staffQueue.mockResolvedValue([]);
+
+      await renderStaffQueue();
+
+      expect(StaffQueueView.mock.calls[0][0]).toMatchObject({
+        seat: seatAction,
+        skip: skipAction,
+      });
     });
   });
 });

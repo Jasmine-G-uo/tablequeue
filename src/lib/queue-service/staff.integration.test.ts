@@ -7,7 +7,7 @@ import { testDatabaseUrl } from "../../../test/env";
 import { QUEUE_ENTRY_COLUMNS } from "./entries";
 import type { ServiceResult } from "./errors";
 import { RESTAURANT_ID } from "./restaurant";
-import { callNextEntry, staffQueue } from "./staff";
+import { callNextEntry, markEntry, staffQueue } from "./staff";
 
 const pool = createTestPool();
 // A separate one-connection pool for a race test's blocker, so it never starves the calls.
@@ -18,6 +18,7 @@ const YESTERDAY = "2026-11-20";
 const NOW = new Date("2026-11-20T16:30:00Z");
 // Staff act on any entry, so the staff id only feeds the domain actor; no users row is needed.
 const STAFF_ID = "44444444-4444-4444-8444-444444444444";
+const OTHER_RESTAURANT_ID = "00000000-0000-4000-8000-000000000002";
 
 /** Every entry in the table, oldest day first, then by number: to show what changed. */
 async function allEntries(): Promise<QueueEntry[]> {
@@ -37,6 +38,7 @@ async function insertEntry(row: {
   status: QueueStatus;
   serviceDay?: string;
   partySize?: number;
+  restaurantId?: string;
 }): Promise<QueueEntry> {
   const serviceDay = row.serviceDay ?? TODAY;
   const { rows: guests } = await pool.query<{ id: string }>(
@@ -49,7 +51,15 @@ async function insertEntry(row: {
        (restaurant_id, guest_id, party_size, service_day, number, status, joined_at, status_changed_at)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $7)
      RETURNING ${QUEUE_ENTRY_COLUMNS}`,
-    [RESTAURANT_ID, guests[0].id, row.partySize ?? 2, serviceDay, row.number, row.status, joinedAt],
+    [
+      row.restaurantId ?? RESTAURANT_ID,
+      guests[0].id,
+      row.partySize ?? 2,
+      serviceDay,
+      row.number,
+      row.status,
+      joinedAt,
+    ],
   );
   return rows[0];
 }
@@ -192,9 +202,54 @@ describe("staff queue service (PostgreSQL)", () => {
       expect(await allEntries()).toEqual([waiting1]);
     });
   });
-  it.todo(
-    "**Seat / skip:** A `called` entry can be marked `seated` or `skipped`, and it leaves the active list.",
-  );
+  describe("**Seat / skip:** A `called` entry can be marked `seated` or `skipped`, and it leaves the active list.", () => {
+    const mark = (entryId: unknown, to: "seated" | "skipped") =>
+      markEntry(pool, { staffId: STAFF_ID, entryId, to, now: NOW, serviceDay: TODAY });
+
+    it.each(["seated", "skipped"] as const)(
+      "marks a called entry %s, and it leaves the active list",
+      async (to) => {
+        const called1 = await insertEntry({ number: 1, status: "called" });
+        const waiting2 = await insertEntry({ number: 2, status: "waiting" });
+
+        const result = await mark(called1.id, to);
+
+        const marked: QueueEntry = { ...called1, status: to, statusChangedAt: NOW };
+        expect(result).toEqual({ ok: true, value: marked });
+        expect(await allEntries()).toEqual([marked, waiting2]);
+        expect(await staffQueue(pool, { serviceDay: TODAY })).toEqual([waiting2]);
+      },
+    );
+
+    // The id comes from the form (plan, "Entry id from the form"): anything that is not a UUID
+    // must never reach the uuid column, where PostgreSQL would answer 22P02 (a 500).
+    it.each([
+      ["not a UUID", "not-a-uuid"],
+      ["not a string", 42],
+      ["missing", null],
+      ["a UUID that no entry has", "55555555-5555-4555-8555-555555555555"],
+    ])(
+      "answers not_found for an entry id that is %s and changes nothing",
+      async (_case, entryId) => {
+        const called1 = await insertEntry({ number: 1, status: "called" });
+
+        expect(await mark(entryId, "seated")).toEqual({ ok: false, error: { code: "not_found" } });
+        expect(await allEntries()).toEqual([called1]);
+      },
+    );
+
+    // One restaurant per deployment (AD-2), but the lookup still stays inside it, as #14's does.
+    it("answers not_found for another restaurant's entry and leaves it unchanged", async () => {
+      const other = await insertEntry({
+        number: 1,
+        status: "called",
+        restaurantId: OTHER_RESTAURANT_ID,
+      });
+
+      expect(await mark(other.id, "skipped")).toEqual({ ok: false, error: { code: "not_found" } });
+      expect(await allEntries()).toEqual([other]);
+    });
+  });
   it.todo(
     "**Not called:** Seating or skipping an entry that is not `called` fails with `invalid_transition` and changes nothing.",
   );

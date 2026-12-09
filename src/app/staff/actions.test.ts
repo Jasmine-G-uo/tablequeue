@@ -3,18 +3,25 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const auth = vi.fn();
 const refresh = vi.fn();
 const callNextEntry = vi.fn();
+const markEntry = vi.fn();
 const pool = { name: "test pool" };
 vi.mock("@/auth", () => ({ auth }));
 vi.mock("next/cache", () => ({ refresh }));
-vi.mock("@/lib/queue-service/staff", () => ({ callNextEntry }));
+vi.mock("@/lib/queue-service/staff", () => ({ callNextEntry, markEntry }));
 vi.mock("@/lib/db/pool", () => ({ getPool: () => pool }));
 
-const { callNextAction } = await import("./actions");
+const { callNextAction, seatAction, skipAction } = await import("./actions");
 
 const STAFF_ID = "44444444-4444-4444-8444-444444444444";
 const ENTRY_ID = "22222222-2222-4222-8222-222222222222";
 // 16:00 UTC on the 20th is already the 21st in Tokyo, so the server's own zone cannot pass.
 const NOW = new Date("2026-11-20T16:00:00Z");
+
+function form(fields: Record<string, string>): FormData {
+  const data = new FormData();
+  for (const [name, value] of Object.entries(fields)) data.set(name, value);
+  return data;
+}
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -56,6 +63,52 @@ describe("staff queue actions", () => {
       });
       expect(refresh).toHaveBeenCalledOnce();
     });
+  });
+
+  describe("**Seat / skip:** A `called` entry can be marked `seated` or `skipped`, and it leaves the active list.", () => {
+    const actions = [
+      ["seatAction", seatAction, "seated"],
+      ["skipAction", skipAction, "skipped"],
+    ] as const;
+
+    it.each(actions)(
+      "%s marks the form's entry as the session's staff member on today's service day and returns it",
+      async (_name, action, to) => {
+        const entry = { id: ENTRY_ID, number: 12, status: to };
+        auth.mockResolvedValue({ user: { id: STAFF_ID, role: "staff" } });
+        markEntry.mockResolvedValue({ ok: true, value: entry });
+
+        // A "to" field in the form is ignored: each action fixes its own target status.
+        expect(await action(undefined, form({ entryId: ENTRY_ID, to: "cancelled" }))).toEqual({
+          entry,
+        });
+
+        expect(markEntry).toHaveBeenCalledWith(pool, {
+          staffId: STAFF_ID,
+          entryId: ENTRY_ID,
+          to,
+          now: NOW,
+          serviceDay: "2026-11-21",
+        });
+        expect(refresh).toHaveBeenCalledOnce();
+      },
+    );
+
+    it.each(actions)(
+      "%s passes a missing entryId on as null and returns the service's refusal, after a refresh",
+      async (_name, action) => {
+        auth.mockResolvedValue({ user: { id: STAFF_ID, role: "staff" } });
+        markEntry.mockResolvedValue({ ok: false, error: { code: "not_found" } });
+
+        expect(await action(undefined, form({}))).toEqual({
+          status: 404,
+          body: { code: "not_found" },
+        });
+
+        expect(markEntry).toHaveBeenCalledWith(pool, expect.objectContaining({ entryId: null }));
+        expect(refresh).toHaveBeenCalledOnce();
+      },
+    );
   });
 
   it.todo(

@@ -1,11 +1,13 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { QueueEntry } from "@/lib/queue/queue";
 import { StaffQueueView } from "./staff-queue-view";
 
 const callNext = vi.fn();
+const seat = vi.fn();
+const skip = vi.fn();
 
 function entry(overrides: Partial<QueueEntry>): QueueEntry {
   const joinedAt = new Date("2026-11-20T16:00:00Z");
@@ -25,7 +27,15 @@ function entry(overrides: Partial<QueueEntry>): QueueEntry {
 
 /** The view in the restaurant's zone (Tokyo), with mock actions. */
 function renderView(entries: QueueEntry[]) {
-  return render(<StaffQueueView entries={entries} timeZone="Asia/Tokyo" callNext={callNext} />);
+  return render(
+    <StaffQueueView
+      entries={entries}
+      timeZone="Asia/Tokyo"
+      callNext={callNext}
+      seat={seat}
+      skip={skip}
+    />,
+  );
 }
 
 /** The text of each body row's cells, with every kind of space shown as " " (Intl uses U+202F). */
@@ -96,6 +106,36 @@ describe("StaffQueueView", () => {
         await waitFor(() => expect(callNext).toHaveBeenCalledOnce());
       },
     );
+  });
+
+  describe("**Seat / skip:** A `called` entry can be marked `seated` or `skipped`, and it leaves the active list.", () => {
+    const WAITING_ID = "55555555-5555-4555-8555-555555555555";
+    const CALLED_ID = "66666666-6666-4666-8666-666666666666";
+
+    it("gives called rows Seat and Skip submit buttons that send the entry's id, and waiting rows none", async () => {
+      seat.mockResolvedValue(undefined);
+      skip.mockResolvedValue(undefined);
+      renderView([
+        entry({ id: WAITING_ID, number: 12, status: "waiting" }),
+        entry({ id: CALLED_ID, number: 13, status: "called" }),
+      ]);
+      const [waitingRow, calledRow] = [...document.querySelectorAll("tbody tr")] as HTMLElement[];
+
+      expect(within(waitingRow).queryAllByRole("button")).toEqual([]);
+
+      const seatButton = within(calledRow).getByRole("button", { name: /^Seat/ });
+      const skipButton = within(calledRow).getByRole("button", { name: /^Skip/ });
+      expect(seatButton).toHaveAttribute("type", "submit");
+      expect(skipButton).toHaveAttribute("type", "submit");
+
+      await userEvent.click(seatButton);
+      await waitFor(() => expect(seat).toHaveBeenCalledOnce());
+      expect((seat.mock.calls[0][1] as FormData).get("entryId")).toBe(CALLED_ID);
+
+      await userEvent.click(skipButton);
+      await waitFor(() => expect(skip).toHaveBeenCalledOnce());
+      expect((skip.mock.calls[0][1] as FormData).get("entryId")).toBe(CALLED_ID);
+    });
   });
 
   it.todo(
