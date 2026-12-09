@@ -1,6 +1,6 @@
 import "server-only";
 import { withTransaction, type Database, type Queryable } from "@/lib/db/pool";
-import { activeQueue, callNext, type QueueEntry } from "@/lib/queue/queue";
+import { activeQueue, callNext, transition, type QueueEntry } from "@/lib/queue/queue";
 import { compareAndSetStatus, loadQueue, QUEUE_ENTRY_COLUMNS } from "./entries";
 import type { ServiceResult } from "./errors";
 import { RESTAURANT_ID } from "./restaurant";
@@ -50,8 +50,9 @@ export async function callNextEntry(
 /**
  * Seat or skip (PRD US-06). The entry id comes from the staff form, so it is checked before any
  * query, and the lookup stays inside this restaurant; anything else is `not_found`. Staff may act
- * on any entry of the restaurant, so there is no owner check. The compare-and-set applies the
- * change only if the entry is still called (a lost race is `conflict`).
+ * on any entry of the restaurant, so there is no owner check. The domain `transition` refuses
+ * anything but today's called entry; the compare-and-set applies the change only if the entry
+ * still has the status it was read with (a lost race is `conflict`).
  */
 export async function markEntry(
   db: Queryable,
@@ -74,5 +75,14 @@ export async function markEntry(
   );
   const entry = rows[0];
   if (!entry) return { ok: false, error: { code: "not_found" } };
-  return compareAndSetStatus(db, { id: entry.id, from: "called", to: input.to, now: input.now });
+  // The domain rules: only a called entry of today may be seated or skipped (invalid_transition).
+  const staff = { role: "staff", userId: input.staffId } as const;
+  const changed = transition(entry, input.to, staff, input.now, input.serviceDay);
+  if (!changed.ok) return changed;
+  return compareAndSetStatus(db, {
+    id: entry.id,
+    from: entry.status,
+    to: input.to,
+    now: input.now,
+  });
 }
