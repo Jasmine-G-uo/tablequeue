@@ -62,9 +62,14 @@ describe("StaffQueueView", () => {
     });
   });
 
-  it.todo(
-    "**Empty queue:** With no `waiting` or `called` entries, the page shows an empty-queue state.",
-  );
+  describe("**Empty queue:** With no `waiting` or `called` entries, the page shows an empty-queue state.", () => {
+    it("says no parties are waiting and shows no table rows", () => {
+      render(<StaffQueueView entries={[]} timeZone="Asia/Tokyo" />);
+
+      expect(screen.getByText("No parties waiting.")).toBeInTheDocument();
+      expect(screen.queryAllByRole("row")).toEqual([]);
+    });
+  });
   it.todo(
     "**Labels:** Every control on the staff page has a label and can be used with the keyboard, and status changes are announced to screen readers.",
   );
