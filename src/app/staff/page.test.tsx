@@ -1,0 +1,60 @@
+// @vitest-environment jsdom
+import { cleanup, render } from "@testing-library/react";
+import type { ReactElement } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const auth = vi.fn();
+const staffQueue = vi.fn();
+const StaffQueueView = vi.fn<(props: object) => null>(() => null);
+const pool = { name: "test pool" };
+vi.mock("@/auth", () => ({ auth }));
+vi.mock("@/lib/db/pool", () => ({ getPool: () => pool }));
+vi.mock("@/lib/queue-service/staff", () => ({ staffQueue }));
+vi.mock("./staff-queue-view", () => ({ StaffQueueView }));
+
+const { default: StaffPage } = await import("./page");
+
+const STAFF_ID = "44444444-4444-4444-8444-444444444444";
+// 16:00 UTC on the 20th is already the 21st in Tokyo, so the server's own zone cannot pass.
+const NOW = new Date("2026-11-20T16:00:00Z");
+
+/**
+ * The page is a static shell with the session-dependent part behind Suspense (Next 16 Cache
+ * Components). Rendering that async server component directly gives what the request shows.
+ */
+async function renderStaffQueue() {
+  const shell = StaffPage() as ReactElement<{ children: ReactElement<object> }>;
+  const inner = shell.props.children;
+  const StaffQueue = inner.type as (props: object) => Promise<ReactElement>;
+  return render(await StaffQueue(inner.props));
+}
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(NOW);
+  vi.stubEnv("RESTAURANT_TIME_ZONE", "Asia/Tokyo");
+});
+
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  vi.unstubAllEnvs();
+});
+
+// Acceptance criteria from issue #15 (US-05, US-06, PRD §6.2).
+describe("staff queue page", () => {
+  describe("**Queue list:** The staff page lists today's `waiting` and `called` entries in queue-number order, with number, party size, status, and time joined; entries from earlier days are not shown.", () => {
+    it("renders the view with today's staff queue and the restaurant's time zone", async () => {
+      const entries = [{ id: "entry-1", number: 3, status: "waiting" }];
+      auth.mockResolvedValue({ user: { id: STAFF_ID, role: "staff" } });
+      staffQueue.mockResolvedValue(entries);
+
+      await renderStaffQueue();
+
+      expect(staffQueue).toHaveBeenCalledWith(pool, { serviceDay: "2026-11-21" });
+      expect(StaffQueueView).toHaveBeenCalledOnce();
+      expect(StaffQueueView.mock.calls[0][0]).toMatchObject({ entries, timeZone: "Asia/Tokyo" });
+    });
+  });
+});
