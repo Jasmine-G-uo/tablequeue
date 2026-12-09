@@ -12,7 +12,7 @@
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run --project unit --passWithNoTests",
     "test:integration": "vitest run --project integration --passWithNoTests",
-    "test:coverage": "vitest run --project unit --coverage --passWithNoTests",
+    "test:coverage": "vitest run --coverage --passWithNoTests",
     "test:watch": "vitest --project unit",
     "db:migrate": "node --env-file-if-exists=.env.local scripts/migrate.mjs",
     "vercel-build": "npm run db:migrate && npm run build"

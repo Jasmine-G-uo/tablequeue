@@ -33,7 +33,7 @@ npm run format             # Prettier write; format:check to verify
 npm run typecheck          # next typegen && tsc --noEmit (typegen must run first)
 npm test                   # Vitest "unit" project
 npm run test:integration   # Vitest "integration" project (real PostgreSQL)
-npm run test:coverage      # unit tests + v8 coverage over src/lib/**
+npm run test:coverage      # unit + integration, one v8 report over src/lib/** (needs the test database)
 npx vitest run --project unit src/lib/queue/queue.test.ts   # one file
 npx vitest run --project unit -t "name of the test"         # one test
 ```

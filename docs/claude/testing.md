@@ -44,8 +44,12 @@ make it pass, and never mark a criterion done without a test that proves it.
 
 ## Coverage
 
-Coverage counts `src/lib/**`. Each module adds its own threshold line in `vitest.config.mts`
-(`"src/lib/queue/**"`: at least 70%, aim for ~90% branches). CI fails below the threshold.
+Coverage counts `src/lib/**`. `npm run test:coverage` runs the unit and integration projects in
+one Vitest run, so there is one report and code reached only against PostgreSQL counts too. Like
+`npm run test:integration`, it needs the test database (`docker compose up -d`,
+`TEST_DATABASE_URL` in `.env.local`). Each module adds its own threshold line in
+`vitest.config.mts` (`"src/lib/queue/**"`: at least 70%, aim for ~90% branches). CI's
+"Unit tests + coverage" job runs it against a PostgreSQL service and fails below any threshold.
 
 ## Self-check before every commit
 
