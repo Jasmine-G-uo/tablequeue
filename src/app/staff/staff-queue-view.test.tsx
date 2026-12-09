@@ -1,8 +1,11 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { QueueEntry } from "@/lib/queue/queue";
 import { StaffQueueView } from "./staff-queue-view";
+
+const callNext = vi.fn();
 
 function entry(overrides: Partial<QueueEntry>): QueueEntry {
   const joinedAt = new Date("2026-11-20T16:00:00Z");
@@ -20,6 +23,11 @@ function entry(overrides: Partial<QueueEntry>): QueueEntry {
   };
 }
 
+/** The view in the restaurant's zone (Tokyo), with mock actions. */
+function renderView(entries: QueueEntry[]) {
+  return render(<StaffQueueView entries={entries} timeZone="Asia/Tokyo" callNext={callNext} />);
+}
+
 /** The text of each body row's cells, with every kind of space shown as " " (Intl uses U+202F). */
 function bodyRows(): string[][] {
   return [...document.querySelectorAll("tbody tr")].map((row) =>
@@ -29,28 +37,27 @@ function bodyRows(): string[][] {
   );
 }
 
+beforeEach(() => {
+  vi.resetAllMocks();
+});
+
 afterEach(cleanup);
 
 // Acceptance criteria from issue #15 (US-05, US-06, PRD §6.4).
 describe("StaffQueueView", () => {
   describe("**Queue list:** The staff page lists today's `waiting` and `called` entries in queue-number order, with number, party size, status, and time joined; entries from earlier days are not shown.", () => {
     it("shows each entry's number, party size, status, and the time it joined in the restaurant's time zone", () => {
-      render(
-        <StaffQueueView
-          entries={[
-            entry({ number: 12, partySize: 4, status: "waiting" }),
-            entry({
-              id: "33333333-3333-4333-8333-333333333333",
-              number: 13,
-              partySize: 2,
-              status: "called",
-              // 16:45 UTC is 01:45 the next morning in Tokyo, and 08:45 in Los Angeles.
-              joinedAt: new Date("2026-11-20T16:45:00Z"),
-            }),
-          ]}
-          timeZone="Asia/Tokyo"
-        />,
-      );
+      renderView([
+        entry({ number: 12, partySize: 4, status: "waiting" }),
+        entry({
+          id: "33333333-3333-4333-8333-333333333333",
+          number: 13,
+          partySize: 2,
+          status: "called",
+          // 16:45 UTC is 01:45 the next morning in Tokyo, and 08:45 in Los Angeles.
+          joinedAt: new Date("2026-11-20T16:45:00Z"),
+        }),
+      ]);
 
       for (const name of ["Number", "Party size", "Status", "Joined"]) {
         expect(screen.getByRole("columnheader", { name })).toBeInTheDocument();
@@ -64,12 +71,33 @@ describe("StaffQueueView", () => {
 
   describe("**Empty queue:** With no `waiting` or `called` entries, the page shows an empty-queue state.", () => {
     it("says no parties are waiting and shows no table rows", () => {
-      render(<StaffQueueView entries={[]} timeZone="Asia/Tokyo" />);
+      renderView([]);
 
       expect(screen.getByText("No parties waiting.")).toBeInTheDocument();
       expect(screen.queryAllByRole("row")).toEqual([]);
     });
   });
+
+  describe('**Call next:** "Call next" changes the lowest-numbered `waiting` entry to `called`; with no `waiting` entries it changes nothing and returns `queue_empty`.', () => {
+    it.each([
+      ["a queue with a waiting party", [entry({ status: "waiting" })]],
+      // The server answers queue_empty; the button does not guess from the list it shows.
+      ["an empty queue", []],
+    ])(
+      "has a Call next submit button that runs the call-next action, with %s",
+      async (_case, entries) => {
+        callNext.mockResolvedValue(undefined);
+        renderView(entries);
+
+        const button = screen.getByRole("button", { name: "Call next" });
+        expect(button).toHaveAttribute("type", "submit");
+        await userEvent.click(button);
+
+        await waitFor(() => expect(callNext).toHaveBeenCalledOnce());
+      },
+    );
+  });
+
   it.todo(
     "**Labels:** Every control on the staff page has a label and can be used with the keyboard, and status changes are announced to screen readers.",
   );
