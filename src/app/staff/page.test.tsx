@@ -4,12 +4,17 @@ import type { ReactElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const auth = vi.fn();
+const connection = vi.fn();
 const staffQueue = vi.fn();
 const callNextAction = vi.fn();
 const seatAction = vi.fn();
 const skipAction = vi.fn();
 const StaffQueueView = vi.fn<(props: object) => null>(() => null);
 const pool = { name: "test pool" };
+// Like Next's redirect(), it never returns: it throws the redirect signal.
+const redirect = vi.fn<(url: string) => never>();
+vi.mock("next/navigation", () => ({ redirect }));
+vi.mock("next/server", () => ({ connection }));
 vi.mock("@/auth", () => ({ auth }));
 vi.mock("@/lib/db/pool", () => ({ getPool: () => pool }));
 vi.mock("@/lib/queue-service/staff", () => ({ staffQueue }));
@@ -35,6 +40,9 @@ async function renderStaffQueue() {
 
 beforeEach(() => {
   vi.resetAllMocks();
+  redirect.mockImplementation((url: string) => {
+    throw new Error(`NEXT_REDIRECT ${url}`);
+  });
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(NOW);
   vi.stubEnv("RESTAURANT_TIME_ZONE", "Asia/Tokyo");
@@ -88,6 +96,45 @@ describe("staff queue page", () => {
   });
 
   describe("**Access:** A visitor who is not signed in is sent to sign-in (401 for actions), and guests get 403 on the staff page and staff actions.", () => {
+    it.each([
+      ["a visitor who is not signed in", null, "/sign-in"],
+      ["a guest", { user: { id: STAFF_ID, role: "guest" } }, "/forbidden"],
+    ])("sends %s away without reading any queue data", async (_who, session, url) => {
+      auth.mockResolvedValue(session);
+
+      await expect(renderStaffQueue()).rejects.toThrow(`NEXT_REDIRECT ${url}`);
+
+      expect(redirect).toHaveBeenCalledWith(url);
+      expect(staffQueue).not.toHaveBeenCalled();
+      expect(StaffQueueView).not.toHaveBeenCalled();
+    });
+
+    // As #23's partner review asked for the guest side: the denial must not depend on settings.
+    it.each([
+      ["a visitor who is not signed in", null, "/sign-in"],
+      ["a guest", { user: { id: STAFF_ID, role: "guest" } }, "/forbidden"],
+    ])("still sends %s away when RESTAURANT_TIME_ZONE is not set", async (_who, session, url) => {
+      vi.stubEnv("RESTAURANT_TIME_ZONE", undefined);
+      auth.mockResolvedValue(session);
+
+      await expect(renderStaffQueue()).rejects.toThrow(`NEXT_REDIRECT ${url}`);
+
+      expect(staffQueue).not.toHaveBeenCalled();
+    });
+
+    // #23's run in `next dev`: Auth.js mints a CSRF token with crypto.getRandomValues() while the
+    // session is read, which Next 16 rejects inside a prerender. connection() keeps it out.
+    it("reads the session only at request time: connection() before auth()", async () => {
+      auth.mockResolvedValue({ user: { id: STAFF_ID, role: "staff" } });
+      staffQueue.mockResolvedValue([]);
+
+      await renderStaffQueue();
+
+      expect(connection).toHaveBeenCalledOnce();
+      expect(auth).toHaveBeenCalledOnce();
+      expect(connection.mock.invocationCallOrder[0]).toBeLessThan(auth.mock.invocationCallOrder[0]);
+    });
+
     // The setting is read before any query, so a missing one never falls back to the server's zone.
     it("stops signed-in staff with an error naming RESTAURANT_TIME_ZONE when it is not set, before any query", async () => {
       vi.stubEnv("RESTAURANT_TIME_ZONE", undefined);

@@ -125,6 +125,45 @@ describe("staff queue actions", () => {
       markEntry.mockResolvedValue(called);
     });
 
+    function expectNothingRan() {
+      expect(callNextEntry).not.toHaveBeenCalled();
+      expect(markEntry).not.toHaveBeenCalled();
+      expect(refresh).not.toHaveBeenCalled();
+    }
+
+    it.each(actions)(
+      "%s answers a visitor who is not signed in with 401 and does nothing",
+      async (_name, run) => {
+        auth.mockResolvedValue(null);
+
+        expect(await run()).toEqual({ status: 401, body: { code: "unauthenticated" } });
+        expectNothingRan();
+      },
+    );
+
+    it.each(actions)("%s answers a guest with 403 and does nothing", async (_name, run) => {
+      auth.mockResolvedValue({ user: { id: STAFF_ID, role: "guest" } });
+
+      expect(await run()).toEqual({ status: 403, body: { code: "forbidden" } });
+      expectNothingRan();
+    });
+
+    // As #23's partner review asked for the guest side: a denial (PRD §6.2) must not depend on the
+    // deployment's settings.
+    it.each(actions)(
+      "%s still answers a visitor with 401 and a guest with 403 when RESTAURANT_TIME_ZONE is not set",
+      async (_name, run) => {
+        vi.stubEnv("RESTAURANT_TIME_ZONE", undefined);
+
+        auth.mockResolvedValue(null);
+        expect(await run()).toEqual({ status: 401, body: { code: "unauthenticated" } });
+        auth.mockResolvedValue({ user: { id: STAFF_ID, role: "guest" } });
+        expect(await run()).toEqual({ status: 403, body: { code: "forbidden" } });
+
+        expectNothingRan();
+      },
+    );
+
     // The setting is read before any query, so a missing one never falls back to the server's zone.
     it.each(actions)(
       "%s stops signed-in staff with an error naming RESTAURANT_TIME_ZONE when it is not set, before any query",

@@ -61,3 +61,22 @@ describe("Sign-in succeeds with correct credentials and fails with the single co
     );
   });
 });
+
+// Acceptance criteria from issue #15 (PRD §6.2): staff landed on /forbidden after sign-in, because
+// sign-in went straight to the guest page. /start sends each account to its own page.
+describe("**Access:** A visitor who is not signed in is sent to sign-in (401 for actions), and guests get 403 on the staff page and staff actions.", () => {
+  it("signs in with /start as the landing page, which routes by role", async () => {
+    const redirect = new Error("NEXT_REDIRECT");
+    signIn.mockRejectedValue(redirect);
+
+    await expect(signInAction(undefined, form("host@example.com", "correct-horse"))).rejects.toBe(
+      redirect,
+    );
+
+    expect(signIn).toHaveBeenCalledWith("credentials", {
+      email: "host@example.com",
+      password: "correct-horse",
+      redirectTo: "/start",
+    });
+  });
+});
