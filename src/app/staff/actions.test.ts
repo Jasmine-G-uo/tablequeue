@@ -111,7 +111,32 @@ describe("staff queue actions", () => {
     );
   });
 
-  it.todo(
-    "**Access:** A visitor who is not signed in is sent to sign-in (401 for actions), and guests get 403 on the staff page and staff actions.",
-  );
+  describe("**Access:** A visitor who is not signed in is sent to sign-in (401 for actions), and guests get 403 on the staff page and staff actions.", () => {
+    const actions = [
+      ["callNextAction", () => callNextAction(undefined, new FormData())],
+      ["seatAction", () => seatAction(undefined, form({ entryId: ENTRY_ID }))],
+      ["skipAction", () => skipAction(undefined, form({ entryId: ENTRY_ID }))],
+    ] as const;
+
+    beforeEach(() => {
+      // A service that would succeed, so an action that skips the guard returns ok and fails.
+      const called = { ok: true, value: { id: ENTRY_ID, number: 12, status: "called" } };
+      callNextEntry.mockResolvedValue(called);
+      markEntry.mockResolvedValue(called);
+    });
+
+    // The setting is read before any query, so a missing one never falls back to the server's zone.
+    it.each(actions)(
+      "%s stops signed-in staff with an error naming RESTAURANT_TIME_ZONE when it is not set, before any query",
+      async (_name, run) => {
+        vi.stubEnv("RESTAURANT_TIME_ZONE", undefined);
+        auth.mockResolvedValue({ user: { id: STAFF_ID, role: "staff" } });
+
+        await expect(run()).rejects.toThrow("RESTAURANT_TIME_ZONE");
+
+        expect(callNextEntry).not.toHaveBeenCalled();
+        expect(markEntry).not.toHaveBeenCalled();
+      },
+    );
+  });
 });

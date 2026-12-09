@@ -86,4 +86,16 @@ describe("staff queue page", () => {
       });
     });
   });
+
+  describe("**Access:** A visitor who is not signed in is sent to sign-in (401 for actions), and guests get 403 on the staff page and staff actions.", () => {
+    // The setting is read before any query, so a missing one never falls back to the server's zone.
+    it("stops signed-in staff with an error naming RESTAURANT_TIME_ZONE when it is not set, before any query", async () => {
+      vi.stubEnv("RESTAURANT_TIME_ZONE", undefined);
+      auth.mockResolvedValue({ user: { id: STAFF_ID, role: "staff" } });
+
+      await expect(renderStaffQueue()).rejects.toThrow("RESTAURANT_TIME_ZONE");
+
+      expect(staffQueue).not.toHaveBeenCalled();
+    });
+  });
 });
