@@ -101,6 +101,8 @@ async function whileLocked(
 }
 
 const callAsStaff = () => callNextEntry(pool, { staffId: STAFF_ID, now: NOW, serviceDay: TODAY });
+const markAsStaff = (entryId: unknown, to: "seated" | "skipped") =>
+  markEntry(pool, { staffId: STAFF_ID, entryId, to, now: NOW, serviceDay: TODAY });
 
 beforeEach(() => truncate(pool, ["queue_entries", "queue_counters", "users"]));
 afterAll(() => Promise.all([pool.end(), blockerPool.end()]));
@@ -203,16 +205,13 @@ describe("staff queue service (PostgreSQL)", () => {
     });
   });
   describe("**Seat / skip:** A `called` entry can be marked `seated` or `skipped`, and it leaves the active list.", () => {
-    const mark = (entryId: unknown, to: "seated" | "skipped") =>
-      markEntry(pool, { staffId: STAFF_ID, entryId, to, now: NOW, serviceDay: TODAY });
-
     it.each(["seated", "skipped"] as const)(
       "marks a called entry %s, and it leaves the active list",
       async (to) => {
         const called1 = await insertEntry({ number: 1, status: "called" });
         const waiting2 = await insertEntry({ number: 2, status: "waiting" });
 
-        const result = await mark(called1.id, to);
+        const result = await markAsStaff(called1.id, to);
 
         const marked: QueueEntry = { ...called1, status: to, statusChangedAt: NOW };
         expect(result).toEqual({ ok: true, value: marked });
@@ -233,7 +232,10 @@ describe("staff queue service (PostgreSQL)", () => {
       async (_case, entryId) => {
         const called1 = await insertEntry({ number: 1, status: "called" });
 
-        expect(await mark(entryId, "seated")).toEqual({ ok: false, error: { code: "not_found" } });
+        expect(await markAsStaff(entryId, "seated")).toEqual({
+          ok: false,
+          error: { code: "not_found" },
+        });
         expect(await allEntries()).toEqual([called1]);
       },
     );
@@ -246,11 +248,37 @@ describe("staff queue service (PostgreSQL)", () => {
         restaurantId: OTHER_RESTAURANT_ID,
       });
 
-      expect(await mark(other.id, "skipped")).toEqual({ ok: false, error: { code: "not_found" } });
+      expect(await markAsStaff(other.id, "skipped")).toEqual({
+        ok: false,
+        error: { code: "not_found" },
+      });
       expect(await allEntries()).toEqual([other]);
     });
   });
-  it.todo(
-    "**Not called:** Seating or skipping an entry that is not `called` fails with `invalid_transition` and changes nothing.",
-  );
+  describe("**Not called:** Seating or skipping an entry that is not `called` fails with `invalid_transition` and changes nothing.", () => {
+    // Every status but called, and a called leftover from yesterday, which is expired (PRD §4.1).
+    const notCalled = [
+      { status: "waiting", serviceDay: TODAY },
+      { status: "seated", serviceDay: TODAY },
+      { status: "skipped", serviceDay: TODAY },
+      { status: "cancelled", serviceDay: TODAY },
+      { status: "called", serviceDay: YESTERDAY },
+    ] as const;
+    const cases = (["seated", "skipped"] as const).flatMap((to) =>
+      notCalled.map((entry) => ({ ...entry, to })),
+    );
+
+    it.each(cases)(
+      "marking a $status entry from $serviceDay $to fails with invalid_transition and changes nothing",
+      async ({ status, serviceDay, to }) => {
+        const target = await insertEntry({ number: 1, status, serviceDay });
+
+        expect(await markAsStaff(target.id, to)).toEqual({
+          ok: false,
+          error: { code: "invalid_transition", from: status, to },
+        });
+        expect(await allEntries()).toEqual([target]);
+      },
+    );
+  });
 });
