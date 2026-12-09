@@ -98,3 +98,83 @@ starting point for the guest half of the test: `getByLabel("Email")`, `getByLabe
 registering, and `toBeVisible({ timeout: 15_000 })` after each staff action. Don't hard-code the
 queue number or "You're next.". The staff half has no recorded locators yet: walk it with the
 Playwright MCP once #15 is merged.
+
+## Plan
+
+Scope of this pass: criteria 3, 4, and 5. Nothing here needs #14 or #15. Criteria 1, 2, and 6 are
+planned at the end and start after both merge. Issue #10 is already closed as folded into #17.
+
+### Decisions
+
+| Topic                          | Decision                                                                                                                                                                                                                                                                                                                                                                     | Why                                                                                                                                                                                                                                                   |
+| ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| One report (criterion 3)       | `npm run test:coverage` becomes `vitest run --coverage --passWithNoTests` (no `--project`): both projects in one run, one `coverage/` directory, thresholds checked once on the merged data                                                                                                                                                                                  | Vitest already merges the projects' coverage in one run. No blob reports, no merge step, nothing new to maintain                                                                                                                                      |
+| Where CI runs it               | The `unit` job keeps its id and its required name "Unit tests + coverage", gains the same `postgres:17` service as the integration job (`TEST_DATABASE_URL` is already in the workflow `env`), and runs `npm run test:coverage`. It still uploads `coverage/`. The `integration` job stays as it is                                                                          | Both required check names keep reporting, so no branch-protection change and no blocked PRs. The gate stays in the job whose name says coverage. Cost: the integration tests run twice, about 30 s more CI time                                       |
+| Rejected: blob reports         | Unit and integration jobs write `--reporter=blob`, a third job runs `vitest --merge-reports --coverage`                                                                                                                                                                                                                                                                      | The third job's name is not a required check, so a coverage drop would show red but not block a merge until the owner adds it: weaker than today, where the 90% lines block                                                                           |
+| Rejected: rename the jobs      | One "Tests + coverage (PostgreSQL)" job instead of `unit` + `integration`                                                                                                                                                                                                                                                                                                    | Needs the owner to change the required checks first. Can be a follow-up                                                                                                                                                                               |
+| Migrations in the coverage job | None as a separate step: the integration project's `globalSetup` migrates `TEST_DATABASE_URL` before any test runs                                                                                                                                                                                                                                                           | Same as local `npm run test:integration`                                                                                                                                                                                                              |
+| Gates (criterion 4)            | Add `"src/lib/auth/**"` and `"src/lib/queue-service/**"` at **N%** for lines, functions, branches, and statements. N is chosen by the user (recommended 80; see below). The three existing 90% lines stay exactly as they are; only their comments change (integration coverage is counted now)                                                                              | Module-wide globs pick up the integration-only files (`config.ts`, `users.ts`, `throttle.ts`, `authenticate.ts`, `entries.ts`) and every file #14 and #15 add. Globs are resolved independently, so the 90% lines keep guarding the unit-tested files |
+| Choosing N                     | 70 is the course minimum. Today's lowest merged metric is auth functions at 86.96%; one more uncovered auth function takes it to about 82.6%, two to about 78.3%                                                                                                                                                                                                             | 80 clears the minimum with room and still fails on a real drop. 85 would fail on the first new untested auth function. queue-service is at 100%                                                                                                       |
+| Proof the gate fails           | With the new thresholds, run the old unit-only coverage (`vitest run --project unit --coverage`): auth (about 52–57%) and queue-service (about 56–67%) fall below N and Vitest exits 1. Paste that output into the commit body, then show the merged run passing                                                                                                             | The unit-only run is exactly the drop the gate must catch (integration coverage lost), with no code broken to get there                                                                                                                               |
+| Local command                  | `npm run test:coverage` now needs the local database (`docker compose up -d`, `TEST_DATABASE_URL` in `.env.local`), like `npm run test:integration`. No unit-only coverage script                                                                                                                                                                                            | A unit-only run would fail the new auth and queue-service gates, so it would only mislead. `/tdd-issue` already runs `test:coverage` in modules with a threshold; with the database up it works unchanged                                             |
+| README (criterion 5)           | Rewrite `README.md`: what the app does and for whom; the deployed URL <https://tablequeue-ecru.vercel.app/>; a Mermaid architecture diagram; run locally (Node 24, `npm ci`, `docker compose up -d`, `.env.local` from `.env.example` with a generated `AUTH_SECRET`, `npm run db:migrate`, `npm run dev`); tests and the test database; every script; deployment; CI; links | The current README has no Docker, no env file, no migrate step, no diagram, and says deployment is not set up                                                                                                                                         |
+| Diagram content                | `flowchart`: guest phone and staff tablet → Vercel (Next.js App Router: guest pages, staff pages, auth pages, Auth.js route) → `src/lib` modules from plan.md §2 (queue-service → queue-domain, queue-service → auth, both → db) → Neon PostgreSQL through the pooled `DATABASE_URL`; the build's `db:migrate` through `DATABASE_URL_UNPOOLED`; GitHub Actions CI beside it  | Matches plan.md §2 and AD-9, so the README and the plan say the same thing. Simple `flowchart` + `subgraph` syntax that GitHub renders                                                                                                                |
+| README conflicts               | #31 and #40 change `README.md`. Merge `main` after they land and keep both additions (the AI-collaboration link, `test:mutation` and the mutation score)                                                                                                                                                                                                                     | Both are approved; resolving once on this branch is less work than asking them to rebase                                                                                                                                                              |
+| Staff seed in the README       | No seed step in the README yet; add the `npm run db:seed-staff` step (planned in #15 as `STAFF_EMAIL` / `STAFF_PASSWORD`) when #15 is on `main`                                                                                                                                                                                                                              | Don't document a script that does not exist yet                                                                                                                                                                                                       |
+
+### Files
+
+| File                       | Change                                                                                         |
+| -------------------------- | ---------------------------------------------------------------------------------------------- |
+| `package.json`             | `test:coverage` runs both projects                                                             |
+| `.github/workflows/ci.yml` | `unit` job: `postgres:17` service; same name and artifact upload                               |
+| `vitest.config.mts`        | two module-wide threshold lines; comments on the existing auth and queue-service lines updated |
+| `CLAUDE.md`                | the `test:coverage` line says "unit + integration (needs the test database)"                   |
+| `docs/claude/testing.md`   | Coverage section: one merged report, module-wide gates, the local database requirement         |
+| `README.md`                | rewritten as above                                                                             |
+| `docs/plans/17-…md`        | this plan; then the verification record                                                        |
+
+### Commit sequence
+
+1. `chore(test): count the integration project in the coverage report (#17)`: `package.json`,
+   `ci.yml`, the threshold comments in `vitest.config.mts`, `CLAUDE.md`, `testing.md`. Body: the
+   merged run's summary (290 tests, every existing threshold met).
+2. `chore(test): gate auth and queue-service at N% on merged coverage (#17)`: the two threshold
+   lines. Body: the unit-only run failing on both globs (exit 1) and the merged run passing.
+3. `docs(readme): describe the app, local setup, scripts, deployment, and architecture (#17)`.
+4. `docs(plan): record verification for criteria 3-5 (#17)`.
+
+Self-check before each commit: `npm run lint && npm run format:check && npm run typecheck &&
+npm test`, plus `npm run test:coverage` (and so `test:integration`) for commits 1 and 2. Local
+runs use a separate test database so they don't collide with other worktrees sharing port 5433.
+
+### Verification
+
+- Locally: merged `npm run test:coverage` exits 0; unit-only coverage with the new thresholds
+  exits 1 naming `src/lib/auth/**` and `src/lib/queue-service/**`.
+- CI (after the user approves a push): "Unit tests + coverage" runs both projects, its log lists
+  `|unit|` and `|integration|` files, and the `coverage` artifact holds one report covering
+  `entries.ts`, `users.ts`, `throttle.ts`, and `authenticate.ts`.
+- The Mermaid diagram renders in GitHub's file view of the branch.
+- After merging `main` with #23: its three new 90% lines and the module-wide lines all pass.
+
+### Later: criteria 1, 2, and 6 (after #14 and #15 merge)
+
+- Merge `main` into this branch; rerun the merged coverage, since #14 and #15 add files under
+  both gated globs.
+- Add `@playwright/test` (pinned, lockfile with `npx npm@11.19.1 install`), `playwright.config.ts`
+  (`webServer`: `npm run start` on a built app, `baseURL`), `e2e/guest-and-staff.spec.ts`, and a
+  `test:e2e` script. Keep Playwright files out of Vitest's `include`.
+- The test: register a new guest (unique email per run), join with party size 2, sign in as the
+  seeded staff in a second browser context, call next, seat, then check the guest page shows
+  "You've been seated. Enjoy your meal." Guest locators and waits from
+  `docs/hw5/char-lv/mcp-demonstration.md` §4 (a real Playwright MCP run); staff locators from a
+  new Playwright MCP walk of the merged staff page. No fixed queue number.
+- CI: an `e2e` job with the `postgres:17` service, `npm run db:migrate`, `npm run db:seed-staff`
+  (throwaway `STAFF_EMAIL` / `STAFF_PASSWORD` in the workflow env), `npm run build`,
+  `npx playwright install --with-deps chromium`, `npm run test:e2e`, and the Playwright report as
+  an artifact on failure. It fails the pipeline when the test fails; making it block merges needs
+  the owner to add it to the required checks.
+- `CLAUDE.md` gets the `npm run test:e2e` line (criterion 6), and the README's scripts table and
+  setup get `db:seed-staff` and `test:e2e`.
+- Partner review before merge; `Closes #17` only when all six criteria pass in CI.
