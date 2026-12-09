@@ -286,6 +286,15 @@ Todos go in the first file named for each criterion. Unit tests that depend on t
   own commit, `test(staff-ui): pin keyboard use of the staff controls, passes on first run (#15)`,
   right before criterion 9's red commit (which then holds only failing tests).
 
+- **Criterion 8, "a signed-in staff member with no `RESTAURANT_TIME_ZONE` stops with an error
+  naming it, before any query"** (actions and page; added with #23's later changes, see "Updates
+  before TDD"): criteria 2, 4 and 6 already read the zone before the service call, so this passes
+  on its first run. Mutants, each must fail: (1) the zone falls back to `"UTC"` when the variable
+  is missing (no error); (2) the service is called first and the zone read after it. It gets its
+  own commit, `test(staff-ui): pin the time-zone read before any query, passes on first run
+(#15)`, right before criterion 8's red commit. The other new criterion 8 tests fail first (no
+  guard, no `connection()`, no `/start`, sign-in still lands on `/account`).
+
 No other first-run pass is expected; one that happens is a stop.
 
 ### Defensive branches accepted without a test
