@@ -1,7 +1,7 @@
 import "server-only";
-import type { Database, Queryable } from "@/lib/db/pool";
+import { withTransaction, type Database, type Queryable } from "@/lib/db/pool";
 import { activeQueue, callNext, type QueueEntry } from "@/lib/queue/queue";
-import { compareAndSetStatus, loadQueue } from "./entries";
+import { compareAndSetStatus, loadQueue, QUEUE_ENTRY_COLUMNS } from "./entries";
 import type { ServiceResult } from "./errors";
 import { RESTAURANT_ID } from "./restaurant";
 
@@ -18,15 +18,28 @@ export async function staffQueue(
 
 /**
  * "Call next" (PRD US-05): today's lowest-numbered waiting entry becomes called, or `queue_empty`
- * when nobody is waiting. The domain `callNext` picks the entry and checks the role and the
- * transition; the compare-and-set applies it only if the entry is still waiting.
+ * when nobody is waiting. One transaction locks that row with `FOR UPDATE SKIP LOCKED` (plan §2.3,
+ * AD-4): a second press at the same moment skips the locked row and takes the next waiting one, or
+ * finds none, so two presses never call the same entry and neither waits for the other. The domain
+ * `callNext` checks the role and the transition; the compare-and-set applies it under the lock.
  */
 export async function callNextEntry(
   db: Database,
   { staffId, now, serviceDay }: { staffId: string; now: Date; serviceDay: string },
 ): Promise<ServiceResult<QueueEntry>> {
-  const entries = await loadQueue(db, RESTAURANT_ID, serviceDay);
-  const next = callNext(entries, { role: "staff", userId: staffId }, now, serviceDay);
-  if (!next.ok) return next;
-  return compareAndSetStatus(db, { id: next.value.id, from: "waiting", to: "called", now });
+  return withTransaction(db, async (tx): Promise<ServiceResult<QueueEntry>> => {
+    const { rows } = await tx.query<QueueEntry>(
+      `SELECT ${QUEUE_ENTRY_COLUMNS}
+         FROM queue_entries
+        WHERE restaurant_id = $1 AND service_day = $2 AND status = 'waiting'
+        ORDER BY number
+        LIMIT 1
+          FOR UPDATE SKIP LOCKED`,
+      [RESTAURANT_ID, serviceDay],
+    );
+    const next = callNext(rows, { role: "staff", userId: staffId }, now, serviceDay);
+    if (!next.ok) return next;
+    // Cannot lose while this transaction holds the row; a `conflict` would pass through unchanged.
+    return compareAndSetStatus(tx, { id: next.value.id, from: "waiting", to: "called", now });
+  });
 }
