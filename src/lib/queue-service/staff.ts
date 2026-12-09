@@ -1,7 +1,8 @@
 import "server-only";
-import type { Queryable } from "@/lib/db/pool";
-import { activeQueue, type QueueEntry } from "@/lib/queue/queue";
-import { loadQueue } from "./entries";
+import type { Database, Queryable } from "@/lib/db/pool";
+import { activeQueue, callNext, type QueueEntry } from "@/lib/queue/queue";
+import { compareAndSetStatus, loadQueue } from "./entries";
+import type { ServiceResult } from "./errors";
 import { RESTAURANT_ID } from "./restaurant";
 
 /**
@@ -13,4 +14,19 @@ export async function staffQueue(
   { serviceDay }: { serviceDay: string },
 ): Promise<QueueEntry[]> {
   return activeQueue(await loadQueue(db, RESTAURANT_ID, serviceDay), serviceDay);
+}
+
+/**
+ * "Call next" (PRD US-05): today's lowest-numbered waiting entry becomes called, or `queue_empty`
+ * when nobody is waiting. The domain `callNext` picks the entry and checks the role and the
+ * transition; the compare-and-set applies it only if the entry is still waiting.
+ */
+export async function callNextEntry(
+  db: Database,
+  { staffId, now, serviceDay }: { staffId: string; now: Date; serviceDay: string },
+): Promise<ServiceResult<QueueEntry>> {
+  const entries = await loadQueue(db, RESTAURANT_ID, serviceDay);
+  const next = callNext(entries, { role: "staff", userId: staffId }, now, serviceDay);
+  if (!next.ok) return next;
+  return compareAndSetStatus(db, { id: next.value.id, from: "waiting", to: "called", now });
 }
