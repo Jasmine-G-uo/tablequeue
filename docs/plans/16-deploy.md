@@ -571,6 +571,8 @@ Not covered (stated, not guessed at):
   by a test);
 - a doubled `""` inside a double-quoted value (P2 below): libpq does not treat double quotes as
   quoting;
+- linear time for a long run of `a://` repeated with no `@` (P3 below): it stays quadratic, and
+  pg never prints such a message;
 - an error that is not an `Error`, or whose message is empty (N4, left out by decision). A thrown
   string makes `redact` throw a `TypeError` (its `message` is `undefined`), and a thrown `null`
   or `undefined` makes `failure.message` itself throw one: either way the catch throws a
@@ -718,6 +720,7 @@ Setup: `test(db)` descriptions `361674d`, `chore(db)` CLI entry and exports `97d
 | C3 `?user=` in a URL's query string (gates)  | `6ff643f` | `7dda53e` |          |
 | P1 Role name kept in server messages (pin)   | `2b150fd` | —         |          |
 | P2 libpq doubled quote (PR #30 review)       | `e38bcae` | `b400b01` |          |
+| P3 Linear-time redaction (found timing P2)   | `46444e3` | `1ff51af` |          |
 
 Test-only follow-up from the gates: `d1541ee` (C2 times its table lock from when the run is
 queued, so a slow connect cannot make it pass without `RESET`; removing `RESET` still fails it;
@@ -834,15 +837,23 @@ format check, typecheck, `npm test`, `npm run test:coverage`, `npm run test:inte
 (regex and JSDoc only). AD-9 and the `redact` JSDoc now say role names in server messages are
 kept on purpose; F2's "Not covered" list names role names and doubled `""`.
 
-**Found while timing P2 (older code, not one of the review items):** the C3 userinfo rule
-`([a-z][a-z0-9+.-]*:\/\/)\S*@` backtracks in quadratic time on a long whitespace-free run of
-letters or digits with no `://`. From each start position the scheme part reads to the end of
-the run, then gives back one character at a time. Timed on that rule alone: 10 000 letters
-57 ms, 40 000 letters about 1 s; a whole `main` run on `password='` plus a million letters did
-not finish within two minutes. It leaks nothing (the
-output is correct, only late), and pg's messages are short, so a real build is not affected.
-Bounding the scheme to 32 characters (`[a-z][a-z0-9+.-]{0,31}:\/\/`) makes it linear (40 000
-letters: 7 ms) without changing any output, because a longer scheme still matches from a later
-start and the text before it is kept. A run of `a://` repeated with no `@` stays quadratic
-(40 000 characters: about 220 ms) with or without the bound. Not changed in this PR without the
-owner's decision.
+**P3. Found while timing P2, fixed (owner's decision, older code, not one of the review
+items).** The C3 userinfo rule `([a-z][a-z0-9+.-]*:\/\/)\S*@` backtracked in quadratic time on
+a long whitespace-free run of letters or digits with no `://`. From each start position the
+scheme part read to the end of the run, then gave back one character at a time. Timed on that
+rule alone: 10 000 letters 57 ms, 40 000 letters about 1 s; a whole `main` run on `password='`
+plus a million letters did not finish within two minutes. It leaked nothing (the output was
+correct, only late), and pg's messages are short, so no real build was affected.
+
+- Fix: the scheme is bounded to 32 characters (`[a-z][a-z0-9+.-]{0,31}:\/\/`). No output
+  changes: a longer scheme still matches from a later start, and the text before it is kept.
+- Test (a new `it` in C3–C5's `describe`, owner's instruction: a time budget, not Vitest's
+  timeout, which the test raises to 120 s so the budget decides): about 200 KB of letters before
+  a normal URL must be redacted in under 200 ms, with exactly today's output; a row with a
+  40-character prefix before the scheme pins the same output after the bound (it passed before
+  the fix too).
+- Red `46444e3`: the output was right but took 25 228 ms. Green `1ff51af`: 10 of 10 runs under
+  the budget; the whole `main` run on the 1 MB input takes about 105 ms.
+- Not covered: a run of `a://` repeated with no `@` stays quadratic (40 000 characters: about
+  220 ms), because each `://` scans to the next whitespace for an `@`. A message like that does
+  not come from pg.
