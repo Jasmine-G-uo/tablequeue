@@ -404,6 +404,8 @@ describe("main: errors the migrate CLI prints to the build log", () => {
       `no user: postgres://:s3cret-pw@${EXAMPLE_HOST}/neondb`,
       `unencoded: postgres://owner:s3cret-pw/with:colon@${EXAMPLE_HOST}/neondb`,
       `query string: postgresql://${EXAMPLE_HOST}/neondb?user=owner&password=s3cret-pw`,
+      `no letter in the last 32 before ://: a${"1".repeat(32)}://owner:s3cret-pw@${EXAMPLE_HOST}/db`,
+      `long scheme: postgresql+${"1".repeat(31)}://owner:s3cret-pw@${EXAMPLE_HOST}/neondb`,
     ];
     for (const message of messages) {
       const { code, output } = await printedFor(message);
