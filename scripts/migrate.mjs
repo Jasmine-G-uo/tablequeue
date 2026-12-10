@@ -183,10 +183,11 @@ export async function migrate(
  *   unencoded "/" or ":" in the password is covered too). The host stays, so the log is still
  *   useful; a user given in the query string instead (`?user=…` / `&user=…`) is redacted too;
  * - the value of any `password=…` pair (also `PGPASSWORD=`). A single- or double-quoted value
- *   ends at its closing quote; a quote that never closes (a message cut off mid-value) takes the
- *   rest of the message. In a query string (`?password=` / `&password=`) an unquoted value ends
- *   at "&", which would already have split the parameter; anywhere else (libpq `key=value` text)
- *   it ends only at whitespace.
+ *   ends at its closing quote; inside single quotes a backslash escape or a libpq doubled quote
+ *   (`'ab''cd'`) does not close it, and a closing quote is never followed by another quote. A
+ *   quote that never closes (a message cut off mid-value) takes the rest of the message. In a
+ *   query string (`?password=` / `&password=`) an unquoted value ends at "&", which would already
+ *   have split the parameter; anywhere else (libpq `key=value` text) it ends only at whitespace.
  * Not covered: a password with unquoted spaces, or colon/JSON forms (`password: …`,
  * `"password": "…"`).
  * @param {string} text
@@ -196,7 +197,7 @@ function redact(text) {
     .replace(/([a-z][a-z0-9+.-]*:\/\/)\S*@/gi, "$1[redacted]@")
     .replace(/([?&]user\s*=\s*)[^\s&]*/gi, "$1[redacted]")
     .replace(
-      /([?&]?)(password\s*=\s*)('(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"|['"][\s\S]*|\S*)/gi,
+      /([?&]?)(password\s*=\s*)('(?:[^'\\]|\\.|'')*'(?!')|"(?:[^"\\]|\\.)*"|['"][\s\S]*|\S*)/gi,
       (_, separator, key, value) => {
         const queryRest =
           separator && !/^['"]/.test(value) && value.includes("&")
