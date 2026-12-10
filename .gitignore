@@ -35,6 +35,7 @@ yarn-error.log*
 .pnpm-debug.log*
 
 # env files (can opt-in for committing if needed)
+# Any secret-bearing path added here must also go in stryker.config.mjs ignorePatterns.
 .env*
 !.env.example
 

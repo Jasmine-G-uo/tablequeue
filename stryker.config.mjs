@@ -12,6 +12,7 @@ const config = {
   // Stryker copies the project into .stryker-tmp/ without reading .gitignore; keep secrets and
   // local tool state out of that copy (the queue tests need none of it).
   // Build output, coverage, and earlier reports are not needed either.
+  // A secret-bearing path added to .gitignore must be added here too.
   ignorePatterns: [
     ".env*",
     ".vercel",
