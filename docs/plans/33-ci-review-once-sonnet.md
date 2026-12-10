@@ -293,9 +293,17 @@ no follow-up issue is needed before the workflow is turned back on.
    - A new step runs on `workflow_dispatch` only, right after the checkout and before the action.
      It deletes the action's own `SENSITIVE_PATHS` list (`.claude`, `.mcp.json`, `.claude.json`,
      `.gitmodules`, `.ripgreprc`, `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md`, `.husky`), checks
-     the base ref name, fetches it, checks that the base commit is present, and runs
-     `git checkout <base sha> -- <path>` for each path that exists on base. A path missing on base
-     stays deleted.
+     the base ref name and that the base SHA is 40 hex characters, fetches the base ref, checks
+     that the base commit is present, and runs
+     `git --attr-source=<base sha> checkout <base sha> -- <path>` for each path that exists on
+     base. A path missing on base stays deleted.
+   - `--attr-source` (git 2.42+; the `ubuntu-24.04` runner image has git 2.56.1) makes git write
+     the files with the base tree's `.gitattributes`. Without it, the head's root `.gitattributes`
+     and an added `.claude/.gitattributes` would still apply and could rewrite the base copies
+     (CRLF, UTF-16LE), so Claude might fail to read the base settings. On an older git the option
+     is an error, which stops the run.
+   - "Base" is the pull request's own base branch, as in the action. A nested `CLAUDE.md` is not
+     restored, as in the action; the prompt treats every file in the checkout as data.
    - Any failure fails the step, and the action step (implicit `success()`) then does not run.
    - The fetch has no credentials (`persist-credentials: false`); it works because the repository
      is public. In a private repository it would fail, which stops the run before the action.
@@ -308,7 +316,8 @@ Proof for item 3, without running the workflow (it stays disabled):
 - `actionlint` 1.7.12 (Docker image `rhysd/actionlint:1.7.12`, with its bundled shellcheck 0.11.0)
   reports no errors on both workflows.
 - A local simulation extracts the restore step's `run:` script from the workflow YAML with
-  `js-yaml` and runs it with `bash -e` in a scratch clone. The clone is detached at a head commit
+  `js-yaml` and runs it with `bash -e` and git 2.47.2 (Docker image `alpine/git:v2.47.2`) in a
+  scratch clone. The clone is detached at a head commit
   that changes `.claude/settings.json` (allows `Bash(*)` and turns on project MCP servers) and
   `CLAUDE.md`, and adds `.claude/extra.json` and `.mcp.json`. After the head was pushed, `main`
   moved on by one commit.
@@ -319,3 +328,25 @@ Proof for item 3, without running the workflow (it stays disabled):
   - Case 2: a base SHA that is not in the clone fails the step
     (`fatal: Not a valid object name …^{commit}`), and every config path stays deleted. PASS.
   - Case 3: an invalid base ref name fails the step before anything is deleted. PASS.
+  - Case 4: a base SHA that is not 40 hex characters (`HEAD`) fails the step before anything is
+    deleted. PASS.
+  - Case 5: the head also adds `.gitattributes` (`CLAUDE.md eol=crlf`) and
+    `.claude/.gitattributes` (`settings.json working-tree-encoding=UTF-16LE`). The restored files
+    are byte-identical to the base blobs, and `.claude/.gitattributes` is gone. PASS. The same
+    script without `--attr-source` (a mutant) writes `CLAUDE.md` with CRLF and `settings.json` as
+    UTF-16LE, and the case catches it.
+
+Reviews of the delta before push:
+
+- A C.L.E.A.R. review (`/review-pr` procedure, a separate agent that did not write the change)
+  approved with two non-blocking items, and the `security-reviewer` agent found nothing blocking
+  and five non-blocking items. Both raised the head's `.gitattributes` applying to the restored
+  files; fixed with `--attr-source` (case 5).
+- Also fixed: the base SHA is checked for shape (case 4); the comment and `security.md` say
+  "before the action step, the only later step that receives the review secret" (the secret check
+  step also receives it, before the checkout); `security.md` says "the pull request's base
+  branch", that the guarantee holds for the workflow file on `main` (a `pull_request` run or a
+  dispatch with `--ref <branch>` runs that branch's copy), and that a nested `CLAUDE.md` is not
+  restored.
+- Left as is: the fetch is redundant after `fetch-depth: 0` but harmless; the restored files stay
+  staged, which does not affect `git show HEAD:<path>`.
