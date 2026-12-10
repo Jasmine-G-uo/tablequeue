@@ -32,6 +32,7 @@ describe("A visitor can register with an email and a password; the new account h
     signIn.mockRejectedValue(new AuthError("CredentialsSignin"));
     expect(await registerAction(undefined, form("ann@example.com", "correct-horse"))).toEqual({
       error: "Your account was created. Please sign in.",
+      values: { email: "ann@example.com" },
     });
   });
 
@@ -45,11 +46,35 @@ describe("A visitor can register with an email and a password; the new account h
   });
 });
 
+// Issue #14 moves the signed-in guest's landing from the /account placeholder to /queue.
+describe("**Access:** A visitor who is not signed in is sent to sign-in (401 for actions), and staff get 403 on guest pages and actions.", () => {
+  it("sends a guest who signs in to the queue page", async () => {
+    await signInAction(undefined, form("ann@example.com", "correct-horse"));
+
+    expect(signIn).toHaveBeenCalledWith(
+      "credentials",
+      expect.objectContaining({ redirectTo: "/queue" }),
+    );
+  });
+
+  it("sends a newly registered guest to the queue page", async () => {
+    registerGuest.mockResolvedValue({ ok: true, value: { id: "u1", role: "guest" } });
+
+    await registerAction(undefined, form("ann@example.com", "correct-horse"));
+
+    expect(signIn).toHaveBeenCalledWith(
+      "credentials",
+      expect.objectContaining({ redirectTo: "/queue" }),
+    );
+  });
+});
+
 describe("Sign-in succeeds with correct credentials and fails with the single code `invalid_credentials` for both a wrong password and an unknown email.", () => {
   it("shows the one generic message when Auth.js rejects the credentials", async () => {
     signIn.mockRejectedValue(new AuthError("CredentialsSignin"));
     expect(await signInAction(undefined, form("ann@example.com", "wrong-horse"))).toEqual({
       error: "Email or password is incorrect.",
+      values: { email: "ann@example.com" },
     });
   });
 
@@ -59,5 +84,33 @@ describe("Sign-in succeeds with correct credentials and fails with the single co
     await expect(signInAction(undefined, form("ann@example.com", "correct-horse"))).rejects.toBe(
       redirect,
     );
+  });
+});
+
+// Issue #14 restyled sign-in and register; the owner found that a failed submit cleared the email.
+// React 19 resets a form after its action, so the action gives back what the visitor typed.
+describe("keeping the typed email after a failed submit", () => {
+  it("returns the typed email, and never the password, when registration is refused", async () => {
+    registerGuest.mockResolvedValue({ ok: false, error: { code: "invalid_password" } });
+
+    const state = await registerAction(undefined, form("sam.lee2@example.com", "short"));
+
+    expect(state).toEqual({
+      error: "Use a password of at least 8 characters (at most 72 bytes).",
+      values: { email: "sam.lee2@example.com" },
+    });
+    expect(JSON.stringify(state)).not.toContain("short");
+  });
+
+  it("returns the typed email, and never the password, when sign-in fails", async () => {
+    signIn.mockRejectedValue(new AuthError("CredentialsSignin"));
+
+    const state = await signInAction(undefined, form("sam.lee2@example.com", "wrong-horse"));
+
+    expect(state).toEqual({
+      error: "Email or password is incorrect.",
+      values: { email: "sam.lee2@example.com" },
+    });
+    expect(JSON.stringify(state)).not.toContain("wrong-horse");
   });
 });
