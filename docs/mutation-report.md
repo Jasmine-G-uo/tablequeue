@@ -5,7 +5,9 @@
 - Command: `npm run test:mutation` (config `stryker.config.mjs`, tests from
   `vitest.stryker.config.mts`)
 - Mutated: `src/lib/queue/**/*.ts` without test files, which today is `src/lib/queue/queue.ts`
-- Tests: the queue unit tests only (`src/lib/queue/**/*.test.ts`, 167 tests)
+- Tests: the queue unit tests only (`src/lib/queue/**/*.test.ts`, 174 tests: 167 example tests in
+  `queue.test.ts` and 7 property tests in `queue.property.test.ts` from #34; the property tests
+  leave the score unchanged)
 - Threshold: `thresholds.break = 95`; the run exits 1 below it
 
 ## Score
