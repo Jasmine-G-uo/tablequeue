@@ -51,6 +51,19 @@ make it pass, and never mark a criterion done without a test that proves it.
 Coverage counts `src/lib/**`. Each module adds its own threshold line in `vitest.config.mts`
 (`"src/lib/queue/**"`: at least 70%, aim for ~90% branches). CI fails below the threshold.
 
+## Mutation testing
+
+Coverage shows which code the tests run; mutation testing shows whether they would notice it
+changing. `npm run test:mutation` runs Stryker on the queue domain (`src/lib/queue/**/*.ts`,
+test files excluded) with only the queue unit tests (`vitest.stryker.config.mts`, never the
+integration project). It takes a few seconds; run it after changing `src/lib/queue/`.
+
+- `thresholds.break` is **95** (`stryker.config.mjs`): the command exits non-zero below it.
+- A surviving mutant is either killed by a test, committed as above (a test that passes on its
+  first run is a `pin` with that mutant as its evidence), or listed as equivalent with a
+  one-line reason in [`docs/mutation-report.md`](../mutation-report.md).
+- It is not a CI job; the HTML report goes to the git-ignored `reports/mutation/`.
+
 ## Self-check before every commit
 
 ```bash
