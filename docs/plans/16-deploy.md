@@ -765,3 +765,60 @@ Both gates ran on `0255aee` (local diff, no PR); outputs are saved unedited in
    string); `main`'s success path is pinned (`d4fe361`); AD-9 names `?user=`; the stuck-holder
    query also filters `classid = 0 AND objsubid = 1` (checked on `postgres:17`: a held
    `pg_advisory_lock(6983016)` shows `classid 0, objid 6983016, objsubid 1`).
+
+### Review follow-ups (partner review of PR #30)
+
+The partner approved PR #30 at `1008262` with two non-blocking items in Logic. The owner wants
+both handled in this PR, so nothing is left open. Both belong to C4 / C3's redaction, so they get
+no new criterion; the tests join `scripts/migrate.test.ts` like the gate fixes did.
+
+**P1. Role names in server messages (`scripts/migrate.mjs:228`).** On a wrong password,
+PostgreSQL replies `password authentication failed for user "neondb_owner"`, and the CLI prints
+the role name. **Decision: keep it.** A role name is not a secret (Neon's default is
+`neondb_owner`), and it tells the person reading the build log which role failed. AD-9 and the
+`redact` JSDoc say so, so "redacted" is not read as covering it.
+
+- Test: a new `it` in C3–C5's `describe`, "keeps a role name in a server message, without the
+  password". (1) The plain server message is printed exactly. (2) The same message after a
+  connection URL with `neondb_owner:s3cret-pw@` userinfo is printed exactly as
+  `postgresql://[redacted]@<host>/neondb … for user "neondb_owner"`.
+- **Expected first-run pass:** no code changes, because the C3 rule needs `://` before the `@`
+  and the C4 rule needs `password`, optional spaces, then `=` (`password authentication` has a
+  space and a word). Committed as `pin` (`first-run-pass.md`) with three mutants, each of which
+  must fail it: (a) an extra rule that redacts `for user "…"`; (b) the pair rule without `=`
+  (matches `password authentication`); (c) the userinfo rule removed (prints `s3cret-pw`).
+
+**P2. libpq doubled quote in a single-quoted value (`scripts/migrate.mjs:199`).** The
+quoted-value branch knows only backslash escapes, so `password='ab''cd'` prints `'cd'`.
+**Decision: fix it** test-first.
+
+- The suggested regex `'(?:[^'\\]|\\.|'')*'` is not enough on its own. On a message cut off
+  after a doubled quote (`password='s3cret-a''s3cret-b`), it backtracks, takes the first quote of
+  the pair as the closing quote, and prints `'s3cret-b`. So the closing quote must not be
+  followed by another quote: `'(?:[^'\\]|\\.|'')*'(?!')`. The value then falls through to the
+  cut-off branch (rest of the message). Checked in a scratch script against the old, suggested,
+  and final regex.
+- Tests (new rows in C4's case table): `password='s3cret-a''s3cret-b' host=example`; an escaped
+  backslash then a doubled quote, `password='s3cret-a\\''s3cret-b' host=example`; a cut-off
+  `password='s3cret-a''s3cret-b`; an empty value `password='' host=example`; and a long cut-off
+  value (`password='`, 50 000 doubled quotes, then `s3cret-b`). Each one must print no `s3cret`
+  and keep `host=example` where there is one.
+- **Expected red:** the doubled-quote, backslash-then-doubled-quote, cut-off, and long rows print
+  `s3cret-b` with today's regex. The empty-value row passes today too (`''` is an empty quoted
+  value); it is there so the fix cannot break it.
+- **Backtracking:** the three choices in the group start with different characters (not a quote
+  or backslash, a backslash, a quote), and the lookahead checks one character, so a match is
+  linear. Timed with `node` on 1 MB inputs: doubled quotes cut off, doubled quotes closed,
+  backslash pairs then doubled quotes, an unclosed quote, and 100 000 `password='x` pairs; each
+  takes under 20 ms with the final regex. The long row in the test would hit Vitest's 5 s timeout
+  if this ever turned exponential.
+- Not covered (added to F2's list): a doubled `""` inside a double-quoted value. libpq does not
+  treat double quotes as quoting at all; the double-quoted branch is only for messages that quote
+  a value themselves.
+
+Commits: `docs(plan)` (this section) → `test(db): pin …` (P1) → `test(db): [red] …` (P2) →
+`feat(db): [green] …` (P2, `scripts/migrate.mjs` only, with its JSDoc line) → `docs(db): …` (AD-9
+and the `redact` JSDoc for P1, F2's list, the commit table). Gates before reviewer B: lint,
+format check, typecheck, `npm test`, `npm run test:coverage`, `npm run test:integration`,
+`npm run build`, then `/review-pr`'s checklist and the `security-reviewer` agent on
+`git diff 1008262..HEAD`. Nothing is pushed until B approves.
