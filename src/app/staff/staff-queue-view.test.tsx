@@ -8,6 +8,7 @@ import { StaffQueueView } from "./staff-queue-view";
 const callNext = vi.fn();
 const seat = vi.fn();
 const skip = vi.fn();
+const signOut = vi.fn();
 
 function entry(overrides: Partial<QueueEntry>): QueueEntry {
   const joinedAt = new Date("2026-11-20T16:00:00Z");
@@ -34,6 +35,7 @@ function renderView(entries: QueueEntry[]) {
       callNext={callNext}
       seat={seat}
       skip={skip}
+      signOut={signOut}
     />,
   );
 }
@@ -140,6 +142,7 @@ describe("StaffQueueView", () => {
 
   describe("**Labels:** Every control on the staff page has a label and can be used with the keyboard, and status changes are announced to screen readers.", () => {
     const CALLED_ID = "66666666-6666-4666-8666-666666666666";
+    const OTHER_CALLED_ID = "77777777-7777-4777-8777-777777777777";
 
     /** Presses Tab until `element` has focus (at most 10 times) and checks that it got there. */
     async function tabTo(user: ReturnType<typeof userEvent.setup>, element: HTMLElement) {
@@ -169,6 +172,117 @@ describe("StaffQueueView", () => {
       for (const element of container.querySelectorAll("[tabindex]")) {
         expect(Number(element.getAttribute("tabindex"))).toBeLessThanOrEqual(0);
       }
+    });
+
+    it("names every control uniquely: Call next, Sign out, and Seat / Skip with the row's number", () => {
+      renderView([
+        entry({ id: CALLED_ID, number: 12, status: "called" }),
+        entry({ id: OTHER_CALLED_ID, number: 13, status: "called" }),
+      ]);
+      const names = [
+        "Call next",
+        "Sign out",
+        "Seat number 12",
+        "Skip number 12",
+        "Seat number 13",
+        "Skip number 13",
+      ];
+
+      // getByRole throws on no match and on several, so each name is there exactly once.
+      for (const name of names) expect(screen.getByRole("button", { name })).toBeInTheDocument();
+      expect(screen.getAllByRole("button")).toHaveLength(names.length);
+    });
+
+    it("labels the queue table with a caption and column headers", () => {
+      renderView([entry({ status: "waiting" })]);
+
+      const table = screen.getByRole("table", { name: "Today's queue" });
+      for (const name of ["Number", "Party size", "Status", "Joined", "Actions"]) {
+        expect(within(table).getByRole("columnheader", { name })).toBeInTheDocument();
+      }
+    });
+
+    it("Sign out is reached with Tab and runs the sign-out action with Enter", async () => {
+      signOut.mockResolvedValue(undefined);
+      const user = userEvent.setup();
+      renderView([]);
+
+      await tabTo(user, screen.getByRole("button", { name: "Sign out" }));
+      await user.keyboard("{Enter}");
+
+      await waitFor(() => expect(signOut).toHaveBeenCalledOnce());
+    });
+
+    it.each([
+      ["a queue with entries", [entry({ status: "waiting" })]],
+      ["an empty queue", []],
+    ])(
+      "has one polite, atomic status region outside the list, empty before any action, with %s",
+      (_case, entries) => {
+        renderView(entries);
+
+        // getByRole also fails if there is more than one region.
+        const region = screen.getByRole("status");
+        expect(region).toHaveAttribute("aria-live", "polite");
+        expect(region).toHaveAttribute("aria-atomic", "true");
+        expect(region).toBeEmptyDOMElement();
+        expect(screen.queryByRole("table")?.contains(region) ?? false).toBe(false);
+      },
+    );
+
+    it("announces each action's result in the same region: called, seated, skipped, then queue_empty", async () => {
+      const user = userEvent.setup();
+      renderView([entry({ id: CALLED_ID, number: 12, status: "called" })]);
+      const region = screen.getByRole("status");
+
+      callNext.mockResolvedValue({ entry: entry({ number: 14, status: "called" }) });
+      await user.click(screen.getByRole("button", { name: "Call next" }));
+      await waitFor(() => expect(region).toHaveTextContent(/^Number 14 called\.$/));
+
+      seat.mockResolvedValue({ entry: entry({ id: CALLED_ID, number: 12, status: "seated" }) });
+      await user.click(screen.getByRole("button", { name: "Seat number 12" }));
+      await waitFor(() => expect(region).toHaveTextContent(/^Number 12 seated\.$/));
+
+      skip.mockResolvedValue({ entry: entry({ id: CALLED_ID, number: 12, status: "skipped" }) });
+      await user.click(screen.getByRole("button", { name: "Skip number 12" }));
+      await waitFor(() => expect(region).toHaveTextContent(/^Number 12 skipped\.$/));
+
+      callNext.mockResolvedValue({ status: 409, body: { code: "queue_empty" } });
+      await user.click(screen.getByRole("button", { name: "Call next" }));
+      await waitFor(() => expect(region).toHaveTextContent(/^No parties are waiting\.$/));
+
+      expect(screen.getByRole("status")).toBe(region);
+    });
+
+    // Every code a staff action can return (actions.ts, http.ts): the region says what happened.
+    it.each([
+      ["Call next", 409, "queue_empty", "No parties are waiting."],
+      ["Call next", 401, "unauthenticated", "Your session has ended. Sign in again."],
+      ["Call next", 403, "forbidden", "Only staff can run the queue."],
+      [
+        "Seat number 12",
+        409,
+        "conflict",
+        "Someone else changed that party first. The list is up to date.",
+      ],
+      [
+        "Seat number 12",
+        409,
+        "invalid_transition",
+        "That party can no longer be seated or skipped. The list is up to date.",
+      ],
+      ["Skip number 12", 404, "not_found", "That party is not in today's queue."],
+    ])("%s refused with %i %s announces: %s", async (button, status, code, message) => {
+      for (const action of [callNext, seat, skip]) {
+        action.mockResolvedValue({ status, body: { code } });
+      }
+      const user = userEvent.setup();
+      renderView([entry({ id: CALLED_ID, number: 12, status: "called" })]);
+      const region = screen.getByRole("status");
+
+      await user.click(screen.getByRole("button", { name: button }));
+
+      await waitFor(() => expect(region.textContent).toBe(message));
     });
   });
 });
