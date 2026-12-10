@@ -1,15 +1,19 @@
 import Link from "next/link";
+import { PhoneShell } from "@/components/phone-shell";
+import { ui } from "@/components/ui";
 
 export const metadata = { title: "Not allowed · TableQueue" };
 
 export default function ForbiddenPage() {
   return (
-    <main className="mx-auto flex max-w-sm flex-col gap-4 p-6">
-      <h1 className="text-2xl font-semibold">You don&apos;t have access to this page</h1>
-      <p>This page is for a different kind of account.</p>
-      <Link href="/" className="underline">
-        Go to the home page
-      </Link>
-    </main>
+    <PhoneShell>
+      <div className="flex w-full max-w-[540px] flex-col gap-5">
+        <h1 className={ui.sentence}>You don&apos;t have access to this page</h1>
+        <p className={ui.facts}>This page is for a different kind of account.</p>
+        <Link href="/" className={ui.link}>
+          Go to the home page
+        </Link>
+      </div>
+    </PhoneShell>
   );
 }
