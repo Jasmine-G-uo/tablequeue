@@ -36,6 +36,8 @@ equivalent mutants: [docs/mutation-report.md](docs/mutation-report.md).
 - Product spec: [docs/PRD.md](docs/PRD.md) · architecture and delivery plan: [docs/plan.md](docs/plan.md)
 - Team workflow, TDD rules, and security rules: [docs/claude/](docs/claude/) (imported by
   [CLAUDE.md](CLAUDE.md))
+- How AI agents were directed (decision log and session logs):
+  [docs/process/ai-collaboration-jasmine-g-uo.md](docs/process/ai-collaboration-jasmine-g-uo.md)
 - CI (GitHub Actions) runs lint, typecheck, unit tests with coverage, integration tests against
   PostgreSQL, build, and `npm audit` on every pull request. Deployment (CD to Vercel) is planned
   for a later P3 sprint and is not set up yet.
