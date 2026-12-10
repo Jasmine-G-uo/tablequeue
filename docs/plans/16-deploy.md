@@ -575,8 +575,9 @@ Not covered (stated, not guessed at):
   pg never prints such a message;
 - a message cut off inside a URL's userinfo (`postgresql://owner:s3cr` with no `@`): the rule
   needs the `@`, and redacting any trailing `scheme://x:y` would also hide a `host:port`;
-- an unencoded `&` inside a query-string password (`?password=ab&cd` prints `&cd`): a correct
-  URL encodes it, and Neon's generated passwords have none;
+- an unencoded `&` or `@` inside a query-string password (`?password=ab&cd` prints `&cd`;
+  `postgresql://u:p@h/db?password=se@cret` prints `@cret`, because the userinfo rule runs to the
+  last `@`): a correct URL encodes both, and Neon's generated passwords have neither;
 - text glued to a closing quote (`password='x'TAIL` prints `TAIL`): libpq does not read it as
   part of the value;
 - an error that is not an `Error`, or whose message is empty (N4, left out by decision). A thrown
@@ -878,7 +879,8 @@ correct, only late), and pg's messages are short, so no real build was affected.
 ### Review decisions (gates on the PR #30 follow-ups delta)
 
 The C.L.E.A.R. checklist (fresh subagent, read-only) and the `security-reviewer` agent ran on
-`git diff 1008262..HEAD` at `aa5376a`. Both found nothing blocking; outputs are saved in
+`git diff 1008262..HEAD` at `aa5376a`. Both found nothing blocking. As for the earlier gates,
+the outputs are saved outside the repository, next to the main checkout, in
 `hw5-evidence/16-followups-review/` (`clear-review-pr30-delta.md`,
 `security-reviewer-pr30-delta.md`).
 
@@ -900,3 +902,8 @@ The C.L.E.A.R. checklist (fresh subagent, read-only) and the `security-reviewer`
     merge: the Vercel build logs are not public (they hold the role name and the target host).
   - The repository slug with the owner's GitHub handle in the Explore section (security-reviewer)
     predates this delta and is the public repository name; no change.
+- **Re-check** (C.L.E.A.R. subagent on `aa5376a..bcfb349`): Approve, nothing blocking. It
+  confirmed `18ff4ae` fails for the stated reason and `1c2fe60` passes, and its fuzz found nothing
+  the original userinfo rule redacted that `(:\/\/)\S*@` misses. Taken: the evidence location is
+  stated above, and an unencoded `@` in a query-string password joins F2's "Not covered" list
+  (it printed the same at `1008262`).
