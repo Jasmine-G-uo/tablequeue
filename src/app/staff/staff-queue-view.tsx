@@ -2,6 +2,7 @@
 
 import { useActionState } from "react";
 import type { QueueEntry, QueueStatus } from "@/lib/queue/queue";
+import type { HttpError } from "@/lib/queue-service/http";
 import type { StaffActionState } from "./actions";
 
 type StaffAction = (state: StaffActionState, formData: FormData) => Promise<StaffActionState>;
@@ -14,6 +15,30 @@ const STATUS_LABEL: Record<QueueStatus, string> = {
   cancelled: "Cancelled",
 };
 
+/**
+ * What the status region says when an action is refused (PRD §6.2). A `Record`, so a new code
+ * fails typecheck until it has a message.
+ */
+const REFUSAL: Record<HttpError["body"]["code"], string> = {
+  queue_empty: "No parties are waiting.",
+  unauthenticated: "Your session has ended. Sign in again.",
+  forbidden: "Only staff can run the queue.",
+  conflict: "Someone else changed that party first. The list is up to date.",
+  invalid_transition: "That party can no longer be seated or skipped. The list is up to date.",
+  not_found: "That party is not in today's queue.",
+  // Guest-side codes: no staff action returns them.
+  already_in_queue: "That did not work. Try again.",
+  invalid_party_size: "That did not work. Try again.",
+};
+
+function announcement(state: StaffActionState): string {
+  if (state === undefined) return "";
+  if ("entry" in state) {
+    return `Number ${state.entry.number} ${STATUS_LABEL[state.entry.status].toLowerCase()}.`;
+  }
+  return REFUSAL[state.body.code];
+}
+
 /** The staff /staff screen, tablet-first: today's queue (PRD US-05, US-06). */
 export function StaffQueueView({
   entries,
@@ -21,6 +46,7 @@ export function StaffQueueView({
   callNext,
   seat,
   skip,
+  signOut,
 }: {
   entries: QueueEntry[];
   /** The restaurant's zone, so "Joined" shows the host stand's clock, not the device's. */
@@ -28,18 +54,32 @@ export function StaffQueueView({
   callNext: StaffAction;
   seat: StaffAction;
   skip: StaffAction;
+  signOut: () => Promise<void>;
 }) {
-  const [, callNextFormAction] = useActionState(callNext, undefined);
-  const [, seatFormAction] = useActionState(seat, undefined);
-  const [, skipFormAction] = useActionState(skip, undefined);
+  // One action state for every button, so the one status region holds the latest result.
+  const [state, dispatch] = useActionState<StaffActionState, [StaffAction, FormData]>(
+    (previous, [run, formData]) => run(previous, formData),
+    undefined,
+  );
+  const submitTo = (run: StaffAction) => (formData: FormData) => dispatch([run, formData]);
   const time = new Intl.DateTimeFormat("en-US", { timeZone, hour: "numeric", minute: "2-digit" });
   return (
     <main
       data-surface="page"
       className="mx-auto flex min-h-full w-full max-w-4xl flex-col gap-6 bg-surface p-6 text-ink"
     >
-      <h1 className="text-3xl font-bold">Queue</h1>
-      <form action={callNextFormAction}>
+      <div className="flex items-center justify-between gap-4">
+        <h1 className="text-3xl font-bold">Queue</h1>
+        <form action={signOut}>
+          <button
+            type="submit"
+            className="min-h-12 rounded-[10px] border-2 border-current px-4 text-base font-semibold"
+          >
+            Sign out
+          </button>
+        </form>
+      </div>
+      <form action={submitTo(callNext)}>
         <button
           type="submit"
           className="min-h-14 rounded-[10px] bg-accent px-6 text-lg font-semibold text-on-accent"
@@ -47,10 +87,14 @@ export function StaffQueueView({
           Call next
         </button>
       </form>
+      {/* Always in the page, outside the list, so screen readers hear each result once. */}
+      <p role="status" aria-live="polite" aria-atomic="true" className="min-h-7 text-lg">
+        {announcement(state)}
+      </p>
       {entries.length === 0 ? (
         <p className="text-xl text-ink-muted">No parties waiting.</p>
       ) : (
-        <QueueTable entries={entries} time={time} seat={seatFormAction} skip={skipFormAction} />
+        <QueueTable entries={entries} time={time} seat={submitTo(seat)} skip={submitTo(skip)} />
       )}
     </main>
   );
@@ -69,6 +113,7 @@ function QueueTable({
 }) {
   return (
     <table className="w-full text-left text-lg">
+      <caption className="sr-only">Today&apos;s queue</caption>
       <thead>
         <tr>
           <th scope="col">Number</th>
@@ -88,8 +133,8 @@ function QueueTable({
             <td>
               {entry.status === "called" ? (
                 <div className="flex gap-3">
-                  <EntryButton action={seat} entryId={entry.id} label="Seat" />
-                  <EntryButton action={skip} entryId={entry.id} label="Skip" />
+                  <EntryButton action={seat} entry={entry} label="Seat" />
+                  <EntryButton action={skip} entry={entry} label="Skip" />
                 </div>
               ) : null}
             </td>
@@ -100,24 +145,27 @@ function QueueTable({
   );
 }
 
-/** One entry's Seat or Skip: a form of its own, so it sends only that entry's id. */
+/**
+ * One entry's Seat or Skip: a form of its own, so it sends only that entry's id. The number in
+ * its name tells the rows' buttons apart for screen readers ("Seat number 12").
+ */
 function EntryButton({
   action,
-  entryId,
+  entry,
   label,
 }: {
   action: (formData: FormData) => void;
-  entryId: string;
+  entry: QueueEntry;
   label: string;
 }) {
   return (
     <form action={action}>
-      <input type="hidden" name="entryId" value={entryId} />
+      <input type="hidden" name="entryId" value={entry.id} />
       <button
         type="submit"
         className="min-h-12 rounded-[10px] border-2 border-current px-4 text-base font-semibold"
       >
-        {label}
+        {label} <span className="sr-only">number {entry.number}</span>
       </button>
     </form>
   );

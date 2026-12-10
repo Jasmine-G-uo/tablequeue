@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
+import { signOutAction } from "@/app/(auth)/actions";
 import { auth } from "@/auth";
 import { guardPage, requireStaff } from "@/lib/auth/guards";
 import { getPool } from "@/lib/db/pool";
@@ -39,6 +40,7 @@ async function StaffQueue() {
       callNext={callNextAction}
       seat={seatAction}
       skip={skipAction}
+      signOut={signOutAction}
     />
   );
 }
