@@ -53,6 +53,8 @@ jobs:
 
       # One lookup for both triggers. The number reaches the shell only through `env`, and fork
       # code is never checked out: the checkout below runs only after these checks pass.
+      # On dispatch the job-level `if` lets every run through, so every later step must be gated
+      # on `steps.pr.outputs.review == 'true'`.
       - name: Find the pull request
         id: pr
         if: steps.secret.outputs.available == 'true'
@@ -61,13 +63,13 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number || inputs.pr_number }}
         run: |
           info=$(gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" \
-            --json number,state,isDraft,isCrossRepository,headRefOid \
-            --jq '[.number, .state, .isDraft, .isCrossRepository, .headRefOid] | @tsv')
+            --json number,state,isDraft,isCrossRepository,headRefOid,baseRefName,baseRefOid \
+            --jq '[.number, .state, .isDraft, .isCrossRepository, .headRefOid, .baseRefName, .baseRefOid] | @tsv')
           if [ -z "$info" ]; then
             echo "::error::No pull request #$PR_NUMBER in $GITHUB_REPOSITORY."
             exit 1
           fi
-          IFS=$'\t' read -r number state is_draft is_fork head_sha <<< "$info"
+          IFS=$'\t' read -r number state is_draft is_fork head_sha base_ref base_sha <<< "$info"
           if [ "$state" != "OPEN" ]; then
             echo "review=false" >> "$GITHUB_OUTPUT"
             echo "AI review skipped: pull request #$number is not open ($state)." >> "$GITHUB_STEP_SUMMARY"
@@ -82,6 +84,8 @@ jobs:
               echo "review=true"
               echo "number=$number"
               echo "head_sha=$head_sha"
+              echo "base_ref=$base_ref"
+              echo "base_sha=$base_sha"
             } >> "$GITHUB_OUTPUT"
           fi
 
@@ -91,6 +95,31 @@ jobs:
           ref: ${{ steps.pr.outputs.head_sha }}
           fetch-depth: 0
           persist-credentials: false
+
+      # On pull_request runs the action restores these paths from the base branch before Claude
+      # starts. A dispatched run has no pull request event, so it does not: restore them here,
+      # before the step that holds the review secret, so the head's own Claude settings, memory
+      # files and MCP config never load. The list is the action's own (SENSITIVE_PATHS in
+      # src/github/operations/restore-config.ts). Delete first: a path the head added that is
+      # missing on base stays deleted, and the head's .gitmodules is gone before the fetch.
+      - name: Restore Claude config from the base branch (dispatch)
+        if: steps.pr.outputs.review == 'true' && github.event_name == 'workflow_dispatch'
+        env:
+          BASE_REF: ${{ steps.pr.outputs.base_ref }}
+          BASE_SHA: ${{ steps.pr.outputs.base_sha }}
+        run: |
+          paths=(.claude .mcp.json .claude.json .gitmodules .ripgreprc CLAUDE.md CLAUDE.local.md AGENTS.md .husky)
+          git check-ref-format --branch "$BASE_REF" > /dev/null
+          rm -rf -- "${paths[@]}"
+          git fetch --no-tags --no-recurse-submodules origin \
+            "+refs/heads/$BASE_REF:refs/remotes/origin/$BASE_REF"
+          git cat-file -e "$BASE_SHA^{commit}"
+          for p in "${paths[@]}"; do
+            if git cat-file -e "$BASE_SHA:$p" 2> /dev/null; then
+              git checkout "$BASE_SHA" -- "$p"
+            fi
+          done
+          echo "Restored ${paths[*]} from $BASE_REF ($BASE_SHA)."
 
       - uses: anthropics/claude-code-action@v1
         if: steps.pr.outputs.review == 'true'
@@ -117,9 +146,10 @@ jobs:
                  `gh pr diff ${{ steps.pr.outputs.number }} --exclude package-lock.json` call.
               3. `git log --reverse --name-only --format='--- %h %s' origin/<base>..HEAD`
                  (step 8).
-              4. Open only the files the review needs. The action restores `CLAUDE.md`,
-                 `AGENTS.md`, and `.claude/` from the base branch on pull request runs, so
-                 read the pull request's version of those with `git show HEAD:<path>`.
+              4. Open only the files the review needs. `CLAUDE.md`, `AGENTS.md`, and
+                 `.claude/` in the working tree are the base branch's copies (the action restores
+                 them on pull request runs, the restore step on dispatched runs), so read the
+                 pull request's version of those with `git show HEAD:<path>`.
               Post the comment before any optional reading (`gh pr checks`, more files).
             - Post exactly one comment with `gh pr comment ${{ steps.pr.outputs.number }} --body "<review>"`.
               Never approve, request changes, edit files, or run anything else that changes state.
