@@ -362,9 +362,18 @@ npm test`, plus `npm run test:integration` for database, auth, and action change
 | 7   | Not called     |           | `67a2efd` | `fba1af0` |           |
 | 8   | Access         | `6c0da52` | `c46fb3b` | `bf7e30a` | `23f067f` |
 | 9   | Labels         | `d297bdd` | `79a4af3` | `a2dd593` |           |
+| 8   | Access (#23)   |           | `c5af3e0` | `f574170` |           |
 
 Criterion 8's pin was added with #23's later changes, so its prediction was committed first
 (`eb553ae`); criterion 9's was in the plan from the start.
+
+After the table was first recorded (`f8ad507`), #23 merged on `main` (with #31 and #39), so this
+branch merged `main` (`b264b91`). The conflicts were the ones "Merging with #23" expected:
+`(auth)/actions.ts` and its test (sign-in keeps `/start`, register keeps `/queue`; main's test of
+the guest's sign-in landing now expects `/start`) and `vitest.config.mts` (main's guest-ui blocks
+added; the file is now identical to main's). `package.json`'s dependencies, the lockfile, and
+`time-zone.ts` merged cleanly and match main. The last row then moved `/start`'s guest target
+from `/account`, which #23 removed, to `/queue`.
 
 ## Decisions made while testing
 
@@ -391,5 +400,11 @@ Other sessions on the same machine kept the load average between 11 and 91. The 
 `src/lib/auth/authenticate.integration.test.ts`, and in three full unit runs those in
 `src/lib/auth/password.test.ts`, then ran just past Vitest's 5 s limit, sometimes with a
 follow-on assertion failure in the same file. They pass alone and at low load, and no #15 commit
-touches them. The owner chose (2026-12-09) to
-rerun the file alone and fix the limit in a follow-up; commit bodies say when a rerun was needed.
+touches them. The owner chose (2026-12-09) to rerun the file alone and fix the limit in a
+follow-up; commit bodies say when a rerun was needed.
+
+The merge of `main` brought #23's 30 s limit for `password.test.ts`, which ended the unit
+timeouts. The integration files still time out under load: at `f574170`, 8 of 98 integration
+tests in `authenticate.integration.test.ts` and `users.integration.test.ts` (both identical to
+main) took 5.2–10.7 s, also when rerun alone; with `--testTimeout=30000` on the command line
+(not committed) both files pass 16 of 16. The follow-up gives them the same 30 s limit.
