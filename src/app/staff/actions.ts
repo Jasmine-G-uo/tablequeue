@@ -2,6 +2,7 @@
 
 import { refresh } from "next/cache";
 import { auth } from "@/auth";
+import { requireStaff, type GuardResult } from "@/lib/auth/guards";
 import { getPool } from "@/lib/db/pool";
 import type { QueueEntry } from "@/lib/queue/queue";
 import { toHttpError, type HttpError } from "@/lib/queue-service/http";
@@ -12,6 +13,11 @@ import { restaurantTimeZone } from "@/lib/queue-service/time-zone";
 /** The latest staff action's result for the view: the changed entry, or the refusal. */
 export type StaffActionState = { entry: QueueEntry } | HttpError | undefined;
 
+/** 401 for no session, 403 for a guest (PRD §6.2); nothing else runs. */
+function denied(guard: Extract<GuardResult, { ok: false }>): HttpError {
+  return { status: guard.status, body: { code: guard.code } };
+}
+
 export async function callNextAction(
   /* eslint-disable @typescript-eslint/no-unused-vars -- useActionState passes both; Call next
      needs neither: the entry is chosen on the server, never by the client. */
@@ -19,11 +25,14 @@ export async function callNextAction(
   _formData: FormData,
   /* eslint-enable @typescript-eslint/no-unused-vars */
 ): Promise<StaffActionState> {
-  const session = await auth();
+  // Role and session on the server, before anything else runs (PRD §6.2, AD-7).
+  const guard = await requireStaff(() => auth());
+  if (!guard.ok) return denied(guard);
+  // Before any query, so a missing setting stops the request instead of using the server's zone.
   const timeZone = restaurantTimeZone();
   const now = new Date();
   const result = await callNextEntry(getPool(), {
-    staffId: session?.user?.id ?? "",
+    staffId: guard.user.id,
     now,
     serviceDay: serviceDayFor(now, timeZone),
   });
@@ -48,11 +57,12 @@ export async function skipAction(
 
 /** Seat or skip the form's entry. The target status is fixed by the action, never by the form. */
 async function mark(to: "seated" | "skipped", formData: FormData): Promise<StaffActionState> {
-  const session = await auth();
+  const guard = await requireStaff(() => auth());
+  if (!guard.ok) return denied(guard);
   const timeZone = restaurantTimeZone();
   const now = new Date();
   const result = await markEntry(getPool(), {
-    staffId: session?.user?.id ?? "",
+    staffId: guard.user.id,
     entryId: formData.get("entryId"),
     to,
     now,
