@@ -33,11 +33,11 @@ beforeEach(() => {
 describe("sign-in landing (/start)", () => {
   describe("**Access:** A visitor who is not signed in is sent to sign-in (401 for actions), and guests get 403 on the staff page and staff actions.", () => {
     it.each([
-      ["staff", { user: { id: USER_ID, role: "staff" } }, "/staff"],
-      // /account until #23 merges, which moves the guest page to /queue (plan, "Merging with #23").
-      ["a guest", { user: { id: USER_ID, role: "guest" } }, "/account"],
-      ["a visitor who is not signed in", null, "/sign-in"],
-    ])("sends %s to %s", async (_who, session, url) => {
+      ["staff", "/staff", { user: { id: USER_ID, role: "staff" } }],
+      // #23 (merged) moved the guest page from the /account placeholder to /queue.
+      ["a guest", "/queue", { user: { id: USER_ID, role: "guest" } }],
+      ["a visitor who is not signed in", "/sign-in", null],
+    ])("sends %s to %s", async (_who, url, session) => {
       auth.mockResolvedValue(session);
 
       await expect(runStart()).rejects.toThrow(`NEXT_REDIRECT ${url}`);
