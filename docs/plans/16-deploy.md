@@ -573,6 +573,12 @@ Not covered (stated, not guessed at):
   quoting;
 - linear time for a long run of `a://` repeated with no `@` (P3 below): it stays quadratic, and
   pg never prints such a message;
+- a message cut off inside a URL's userinfo (`postgresql://owner:s3cr` with no `@`): the rule
+  needs the `@`, and redacting any trailing `scheme://x:y` would also hide a `host:port`;
+- an unencoded `&` inside a query-string password (`?password=ab&cd` prints `&cd`): a correct
+  URL encodes it, and Neon's generated passwords have none;
+- text glued to a closing quote (`password='x'TAIL` prints `TAIL`): libpq does not read it as
+  part of the value;
 - an error that is not an `Error`, or whose message is empty (N4, left out by decision). A thrown
   string makes `redact` throw a `TypeError` (its `message` is `undefined`), and a thrown `null`
   or `undefined` makes `failure.message` itself throw one: either way the catch throws a
@@ -721,6 +727,7 @@ Setup: `test(db)` descriptions `361674d`, `chore(db)` CLI entry and exports `97d
 | P1 Role name kept in server messages (pin)   | `2b150fd` | —         |          |
 | P2 libpq doubled quote (PR #30 review)       | `e38bcae` | `b400b01` |          |
 | P3 Linear-time redaction (found timing P2)   | `46444e3` | `1ff51af` |          |
+| P3 Any scheme before `://` (delta review)    | `18ff4ae` | `1c2fe60` |          |
 
 Test-only follow-up from the gates: `d1541ee` (C2 times its table lock from when the run is
 queued, so a slow connect cannot make it pass without `RESET`; removing `RESET` still fails it;
@@ -782,7 +789,7 @@ The partner approved PR #30 at `1008262` with two non-blocking items in Logic. T
 both handled in this PR, so nothing is left open. Both belong to C4 / C3's redaction, so they get
 no new criterion; the tests join `scripts/migrate.test.ts` like the gate fixes did.
 
-**P1. Role names in server messages (`scripts/migrate.mjs:228`).** On a wrong password,
+**P1. Role names in server messages (`scripts/migrate.mjs:228` at `1008262`).** On a wrong password,
 PostgreSQL replies `password authentication failed for user "neondb_owner"`, and the CLI prints
 the role name. **Decision: keep it.** A role name is not a secret (Neon's default is
 `neondb_owner`), and it tells the person reading the build log which role failed. AD-9 and the
@@ -798,7 +805,7 @@ the role name. **Decision: keep it.** A role name is not a secret (Neon's defaul
   must fail it: (a) an extra rule that redacts `for user "…"`; (b) the pair rule without `=`
   (matches `password authentication`); (c) the userinfo rule removed (prints `s3cret-pw`).
 
-**P2. libpq doubled quote in a single-quoted value (`scripts/migrate.mjs:199`).** The
+**P2. libpq doubled quote in a single-quoted value (`scripts/migrate.mjs:199` at `1008262`).** The
 quoted-value branch knows only backslash escapes, so `password='ab''cd'` prints `'cd'`.
 **Decision: fix it** test-first.
 
@@ -845,15 +852,51 @@ rule alone: 10 000 letters 57 ms, 40 000 letters about 1 s; a whole `main` run o
 plus a million letters did not finish within two minutes. It leaked nothing (the output was
 correct, only late), and pg's messages are short, so no real build was affected.
 
-- Fix: the scheme is bounded to 32 characters (`[a-z][a-z0-9+.-]{0,31}:\/\/`). No output
-  changes: a longer scheme still matches from a later start, and the text before it is kept.
+- Fix, first try (`1ff51af`, unpushed): the scheme bounded to 32 characters
+  (`[a-z][a-z0-9+.-]{0,31}:\/\/`). The claim "no output changes" was wrong: a later start only
+  matches when a letter sits in the last 32 characters before `://`, so `a` plus 32 digits, or
+  `postgresql+` plus 31 digits, before `://owner:pw@host` printed the userinfo. Found by the
+  C.L.E.A.R. review of the delta.
+- Fix, final (`1c2fe60`): the rule starts at `://` itself, `(:\/\/)\S*@`. The scheme before it
+  stays in the text anyway, so matching it bought nothing. Any scheme is covered, and a run
+  without `://` is never matched, so long runs of letters are linear. A scratch fuzz of 300 000
+  short strings found no userinfo character that the original rule redacted and this one
+  does not.
 - Test (a new `it` in C3–C5's `describe`, owner's instruction: a time budget, not Vitest's
   timeout, which the test raises to 120 s so the budget decides): about 200 KB of letters before
   a normal URL must be redacted in under 200 ms, with exactly today's output; a row with a
-  40-character prefix before the scheme pins the same output after the bound (it passed before
-  the fix too).
+  40-character prefix before the scheme pins the same output (it passed before the fix too). The
+  red for the final fix adds two rows to C3's list (`a` plus 32 digits, `postgresql+` plus 31
+  digits before `://`).
 - Red `46444e3`: the output was right but took 25 228 ms. Green `1ff51af`: 10 of 10 runs under
-  the budget; the whole `main` run on the 1 MB input takes about 105 ms.
+  the budget. Red `18ff4ae` (the two rows print `s3cret-pw`), green `1c2fe60`: all rows pass 10
+  of 10 runs, and each 1 MB timing input takes under 11 ms for a whole `main` run.
 - Not covered: a run of `a://` repeated with no `@` stays quadratic (40 000 characters: about
   220 ms), because each `://` scans to the next whitespace for an `@`. A message like that does
   not come from pg.
+
+### Review decisions (gates on the PR #30 follow-ups delta)
+
+The C.L.E.A.R. checklist (fresh subagent, read-only) and the `security-reviewer` agent ran on
+`git diff 1008262..HEAD` at `aa5376a`. Both found nothing blocking; outputs are saved in
+`hw5-evidence/16-followups-review/` (`clear-review-pr30-delta.md`,
+`security-reviewer-pr30-delta.md`).
+
+- **Taken:** the 32-character scheme bound dropped some redactions (C.L.E.A.R., L), fixed
+  test-first (`18ff4ae` / `1c2fe60`, P3 above); the "Not covered" lists gain a cut-off userinfo,
+  an unencoded `&` in a query-string password, and text glued to a closing quote, and the
+  `redact` JSDoc points to F2's full list (security-reviewer); the test comment no longer
+  mentions the bound; P1 and P2 name the line numbers as of `1008262`.
+- **Not taken, recorded:**
+  - `(?!\S)` instead of `(?!')` after a single-quoted value (C.L.E.A.R., L). A fuzzed
+    `password='''password=a'1=Q0Q` prints `1=Q0Q`, but under the doubled-quote reading that text
+    is outside the value, the same as `password='x'TAIL` before this PR. `(?!\S)` would hide the
+    rest of every message that puts punctuation after a quoted value
+    (`(password='x', host=…)`). Listed under "Not covered".
+  - A wider timing budget (both reviewers suggested about 2 s). The owner set 200 ms; the 200 KB
+    message takes under 1 ms locally since `1c2fe60`, and the regression it guards against
+    took about 25 s, so the margin stays wide.
+  - Role names (security-reviewer): kept, as decided in P1. Its caveat is an owner check before
+    merge: the Vercel build logs are not public (they hold the role name and the target host).
+  - The repository slug with the owner's GitHub handle in the Explore section (security-reviewer)
+    predates this delta and is the public repository name; no change.

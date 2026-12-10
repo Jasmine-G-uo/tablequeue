@@ -191,7 +191,9 @@ export async function migrate(
  *   query string (`?password=` / `&password=`) an unquoted value ends at "&", which would already
  *   have split the parameter; anywhere else (libpq `key=value` text) it ends only at whitespace.
  * Not covered: a password with unquoted spaces, or colon/JSON forms (`password: …`,
- * `"password": "…"`).
+ * `"password": "…"`); a message cut off inside a URL's userinfo (no "@" yet); an unencoded "&"
+ * inside a query-string password; text glued to a closing quote. The full list, with reasons, is
+ * F2's "Not covered" in docs/plans/16-deploy.md.
  * Kept on purpose: a role name in a server message (`password authentication failed for user
  * "neondb_owner"`). It is not a secret, and it names the role that failed.
  * @param {string} text

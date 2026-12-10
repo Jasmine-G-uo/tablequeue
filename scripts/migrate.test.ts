@@ -455,7 +455,7 @@ describe("main: errors the migrate CLI prints to the build log", () => {
     expect(output).toBe(message);
   });
   it("redacts a long message in linear time, with the same output as before", async () => {
-    // A scheme longer than the 32 characters any real scheme needs still redacts the userinfo.
+    // A long prefix before the scheme stays in the output; only the userinfo is redacted.
     const longScheme = `${"x".repeat(40)}postgresql://owner:s3cret-pw@${EXAMPLE_HOST}/neondb`;
     expect((await printedFor(longScheme)).output).toBe(
       `${"x".repeat(40)}postgresql://[redacted]@${EXAMPLE_HOST}/neondb`,
