@@ -447,4 +447,17 @@ describe("main: errors the migrate CLI prints to the build log", () => {
     expect(code).toBe(1);
     expect(output).toBe(message);
   });
+  it("keeps a role name in a server message, without the password", async () => {
+    // A role name is not a secret and tells the reader which role failed (AD-9).
+    const serverMessage = 'password authentication failed for user "neondb_owner"';
+    expect((await printedFor(serverMessage)).output).toBe(serverMessage);
+
+    const { code, output } = await printedFor(
+      `connect to postgresql://neondb_owner:s3cret-pw@${EXAMPLE_HOST}/neondb failed: ${serverMessage}`,
+    );
+    expect(code).toBe(1);
+    expect(output).toBe(
+      `connect to postgresql://[redacted]@${EXAMPLE_HOST}/neondb failed: ${serverMessage}`,
+    );
+  });
 });
