@@ -114,9 +114,11 @@ one. To get another review, for example after significant changes or a run that 
 comment, anyone with write access runs `gh workflow run claude-review.yml -f pr_number=<n>`
 (Actions → Claude review → Run workflow). Drafts, closed pull requests, and pull requests from
 forks are skipped with a line in the job summary. Why: keep the advisory review short and run it
-only when it adds information; the deterministic gates stay the real gate. On `pull_request` runs
-the action restores `CLAUDE.md` and `.claude/` from the base branch; a dispatched run does not,
-so it reads the pull request's own versions, which is one more reason its comment stays advice.
+only when it adds information; the deterministic gates stay the real gate. Both kinds of run
+start Claude with the base branch's `CLAUDE.md`, `AGENTS.md`, `.claude/`, and `.mcp.json`, never
+the pull request's: on `pull_request` runs the action restores them, and on a dispatched run a
+workflow step restores them right after the checkout, before the step that holds the review
+secret (a path the pull request added that is missing on base is deleted).
 
 ## Guardrails are layered
 
