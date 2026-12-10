@@ -566,6 +566,11 @@ Not covered (stated, not guessed at):
   None of these reaches this code (URLs come from Neon or `.env.local`);
 - a user in libpq `key=value` text (`user=…` without `?` or `&`): it is not part of a connection
   URL, and C4's test keeps it on purpose;
+- a role name in a server message (`password authentication failed for user "neondb_owner"`):
+  kept on purpose, because it is not a secret and names the role that failed (P1 below, pinned
+  by a test);
+- a doubled `""` inside a double-quoted value (P2 below): libpq does not treat double quotes as
+  quoting;
 - an error that is not an `Error`, or whose message is empty (N4, left out by decision). A thrown
   string makes `redact` throw a `TypeError` (its `message` is `undefined`), and a thrown `null`
   or `undefined` makes `failure.message` itself throw one: either way the catch throws a
@@ -711,6 +716,8 @@ Setup: `test(db)` descriptions `361674d`, `chore(db)` CLI entry and exports `97d
 | C5 Error without credentials unchanged (pin) | `b2d3a65` | —         |          |
 | C4 double-quoted and cut-off values (gates)  | `e72b550` | `2ae6780` |          |
 | C3 `?user=` in a URL's query string (gates)  | `6ff643f` | `7dda53e` |          |
+| P1 Role name kept in server messages (pin)   | `2b150fd` | —         |          |
+| P2 libpq doubled quote (PR #30 review)       | `e38bcae` | `b400b01` |          |
 
 Test-only follow-up from the gates: `d1541ee` (C2 times its table lock from when the run is
 queued, so a slow connect cannot make it pass without `RESET`; removing `RESET` still fails it;
@@ -810,8 +817,8 @@ quoted-value branch knows only backslash escapes, so `password='ab''cd'` prints 
   or backslash, a backslash, a quote), and the lookahead checks one character, so a match is
   linear. Timed with `node` on 1 MB inputs: doubled quotes cut off, doubled quotes closed,
   backslash pairs then doubled quotes, an unclosed quote, and 100 000 `password='x` pairs; each
-  takes under 20 ms with the final regex. The long row in the test would hit Vitest's 5 s timeout
-  if this ever turned exponential.
+  takes under 20 ms for this rule with the final regex. The long row in the test would hit
+  Vitest's 5 s timeout if this ever turned exponential.
 - Not covered (added to F2's list): a doubled `""` inside a double-quoted value. libpq does not
   treat double quotes as quoting at all; the double-quoted branch is only for messages that quote
   a value themselves.
@@ -822,3 +829,20 @@ and the `redact` JSDoc for P1, F2's list, the commit table). Gates before review
 format check, typecheck, `npm test`, `npm run test:coverage`, `npm run test:integration`,
 `npm run build`, then `/review-pr`'s checklist and the `security-reviewer` agent on
 `git diff 1008262..HEAD`. Nothing is pushed until B approves.
+
+**Done.** P1: pin `2b150fd` (three mutants each fail it). P2: red `e38bcae`, green `b400b01`
+(regex and JSDoc only). AD-9 and the `redact` JSDoc now say role names in server messages are
+kept on purpose; F2's "Not covered" list names role names and doubled `""`.
+
+**Found while timing P2 (older code, not one of the review items):** the C3 userinfo rule
+`([a-z][a-z0-9+.-]*:\/\/)\S*@` backtracks in quadratic time on a long whitespace-free run of
+letters or digits with no `://`. From each start position the scheme part reads to the end of
+the run, then gives back one character at a time. Timed on that rule alone: 10 000 letters
+57 ms, 40 000 letters about 1 s; a whole `main` run on `password='` plus a million letters did
+not finish within two minutes. It leaks nothing (the
+output is correct, only late), and pg's messages are short, so a real build is not affected.
+Bounding the scheme to 32 characters (`[a-z][a-z0-9+.-]{0,31}:\/\/`) makes it linear (40 000
+letters: 7 ms) without changing any output, because a longer scheme still matches from a later
+start and the text before it is kept. A run of `a://` repeated with no `@` stays quadratic
+(40 000 characters: about 220 ms) with or without the bound. Not changed in this PR without the
+owner's decision.

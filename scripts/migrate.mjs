@@ -190,6 +190,8 @@ export async function migrate(
  *   have split the parameter; anywhere else (libpq `key=value` text) it ends only at whitespace.
  * Not covered: a password with unquoted spaces, or colon/JSON forms (`password: …`,
  * `"password": "…"`).
+ * Kept on purpose: a role name in a server message (`password authentication failed for user
+ * "neondb_owner"`). It is not a secret, and it names the role that failed.
  * @param {string} text
  */
 function redact(text) {
