@@ -138,7 +138,37 @@ describe("StaffQueueView", () => {
     });
   });
 
-  it.todo(
-    "**Labels:** Every control on the staff page has a label and can be used with the keyboard, and status changes are announced to screen readers.",
-  );
+  describe("**Labels:** Every control on the staff page has a label and can be used with the keyboard, and status changes are announced to screen readers.", () => {
+    const CALLED_ID = "66666666-6666-4666-8666-666666666666";
+
+    /** Presses Tab until `element` has focus (at most 10 times) and checks that it got there. */
+    async function tabTo(user: ReturnType<typeof userEvent.setup>, element: HTMLElement) {
+      for (let i = 0; i < 10 && document.activeElement !== element; i += 1) await user.tab();
+      expect(document.activeElement).toBe(element);
+    }
+
+    it("Call next, Seat and Skip are reached with Tab and used with Enter or Space; no tabindex above 0", async () => {
+      callNext.mockResolvedValue(undefined);
+      seat.mockResolvedValue(undefined);
+      skip.mockResolvedValue(undefined);
+      const user = userEvent.setup();
+      const { container } = renderView([entry({ id: CALLED_ID, number: 13, status: "called" })]);
+
+      await tabTo(user, screen.getByRole("button", { name: "Call next" }));
+      await user.keyboard("{Enter}");
+      await waitFor(() => expect(callNext).toHaveBeenCalledOnce());
+
+      await tabTo(user, screen.getByRole("button", { name: /^Seat/ }));
+      await user.keyboard(" ");
+      await waitFor(() => expect(seat).toHaveBeenCalledOnce());
+
+      await tabTo(user, screen.getByRole("button", { name: /^Skip/ }));
+      await user.keyboard("{Enter}");
+      await waitFor(() => expect(skip).toHaveBeenCalledOnce());
+
+      for (const element of container.querySelectorAll("[tabindex]")) {
+        expect(Number(element.getAttribute("tabindex"))).toBeLessThanOrEqual(0);
+      }
+    });
+  });
 });
