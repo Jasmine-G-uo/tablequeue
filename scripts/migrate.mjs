@@ -182,8 +182,8 @@ export async function migrate(
  * - the userinfo of any `scheme://user:password@` (up to the last "@" before whitespace, so an
  *   unencoded "/" or ":" in the password is covered too). The host stays, so the log is still
  *   useful; a user given in the query string instead (`?user=…` / `&user=…`) is redacted too.
- *   The scheme is matched up to 32 characters, so a long run of letters is not rescanned from
- *   every start (linear time); a longer one still matches from a later start, same output;
+ *   The match starts at "://" itself (the scheme before it stays in the text), so a long run of
+ *   letters is never rescanned (linear time) and any scheme is covered;
  * - the value of any `password=…` pair (also `PGPASSWORD=`). A single- or double-quoted value
  *   ends at its closing quote; inside single quotes a backslash escape or a libpq doubled quote
  *   (`'ab''cd'`) does not close it, and a closing quote is never followed by another quote. A
@@ -198,7 +198,7 @@ export async function migrate(
  */
 function redact(text) {
   return text
-    .replace(/([a-z][a-z0-9+.-]{0,31}:\/\/)\S*@/gi, "$1[redacted]@")
+    .replace(/(:\/\/)\S*@/g, "$1[redacted]@")
     .replace(/([?&]user\s*=\s*)[^\s&]*/gi, "$1[redacted]")
     .replace(
       /([?&]?)(password\s*=\s*)('(?:[^'\\]|\\.|'')*'(?!')|"(?:[^"\\]|\\.)*"|['"][\s\S]*|\S*)/gi,
