@@ -96,12 +96,14 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      # On pull_request runs the action restores these paths from the base branch before Claude
-      # starts. A dispatched run has no pull request event, so it does not: restore them here,
-      # before the step that holds the review secret, so the head's own Claude settings, memory
-      # files and MCP config never load. The list is the action's own (SENSITIVE_PATHS in
-      # src/github/operations/restore-config.ts). Delete first: a path the head added that is
-      # missing on base stays deleted, and the head's .gitmodules is gone before the fetch.
+      # On pull_request runs the action restores these paths from the PR's base branch before
+      # Claude starts. A dispatched run has no pull request event, so it does not: restore them
+      # here, before the action (the only later step that gets the review secret), so the head's
+      # own Claude settings, memory files and MCP config never load. The list is the action's own
+      # (SENSITIVE_PATHS in src/github/operations/restore-config.ts); nested CLAUDE.md files are
+      # not covered, as in the action. Delete first: a path the head added that is missing on base
+      # stays deleted, and the head's .gitmodules is gone before the fetch. `--attr-source` makes
+      # git write the files with the base tree's .gitattributes, not the head's (git 2.42+).
       - name: Restore Claude config from the base branch (dispatch)
         if: steps.pr.outputs.review == 'true' && github.event_name == 'workflow_dispatch'
         env:
@@ -110,13 +112,14 @@ jobs:
         run: |
           paths=(.claude .mcp.json .claude.json .gitmodules .ripgreprc CLAUDE.md CLAUDE.local.md AGENTS.md .husky)
           git check-ref-format --branch "$BASE_REF" > /dev/null
+          [[ "$BASE_SHA" =~ ^[0-9a-f]{40}$ ]]
           rm -rf -- "${paths[@]}"
           git fetch --no-tags --no-recurse-submodules origin \
             "+refs/heads/$BASE_REF:refs/remotes/origin/$BASE_REF"
           git cat-file -e "$BASE_SHA^{commit}"
           for p in "${paths[@]}"; do
             if git cat-file -e "$BASE_SHA:$p" 2> /dev/null; then
-              git checkout "$BASE_SHA" -- "$p"
+              git --attr-source="$BASE_SHA" checkout "$BASE_SHA" -- "$p"
             fi
           done
           echo "Restored ${paths[*]} from $BASE_REF ($BASE_SHA)."
