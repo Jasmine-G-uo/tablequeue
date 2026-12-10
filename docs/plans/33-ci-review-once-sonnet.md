@@ -169,6 +169,12 @@ jobs:
         with:
           ref: ${{ steps.pr.outputs.head_sha }}
           fetch-depth: 0
+          persist-credentials: false
+
+      - name: Restore Claude config from the base branch (dispatch) # added after the partner review
+        if: steps.pr.outputs.review == 'true' && github.event_name == 'workflow_dispatch'
+        # deletes the action's SENSITIVE_PATHS, fetches the base ref, then
+        # `git checkout <base sha> -- <path>` for each path that exists on base
 
       - uses: anthropics/claude-code-action@v1
         if: steps.pr.outputs.review == 'true'
@@ -270,3 +276,46 @@ PR #37. The workflow was turned on just before the PR was opened (2026-12-07 05:
 This PR's own Sonnet review took 9 turns, inside the 8–11 range of the earlier Opus runs and
 under the limit of 15. Its one blocking item was the PR body's unfilled proof placeholders,
 filled after this push.
+
+### Partner review items (approved at `8450a43`)
+
+The partner approved with three non-blocking items. The owner asked for all three in this PR, so
+no follow-up issue is needed before the workflow is turned back on.
+
+1. **The plan's checkout snippet lacked `persist-credentials: false`.** Added to the snippet
+   above, together with the new restore step, so the plan matches the workflow.
+2. **A later step added without the `review` guard would run for fork PRs on dispatch.** A comment
+   above "Find the pull request" says every later step must be gated on
+   `steps.pr.outputs.review == 'true'`.
+3. **A dispatched run loaded the PR head's own `.claude/`, `CLAUDE.md`, and `AGENTS.md` while the
+   secret was set.**
+   - The lookup also returns `baseRefName` and `baseRefOid`.
+   - A new step runs on `workflow_dispatch` only, right after the checkout and before the action.
+     It deletes the action's own `SENSITIVE_PATHS` list (`.claude`, `.mcp.json`, `.claude.json`,
+     `.gitmodules`, `.ripgreprc`, `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md`, `.husky`), checks
+     the base ref name, fetches it, checks that the base commit is present, and runs
+     `git checkout <base sha> -- <path>` for each path that exists on base. A path missing on base
+     stays deleted.
+   - Any failure fails the step, and the action step (implicit `success()`) then does not run.
+   - The fetch has no credentials (`persist-credentials: false`); it works because the repository
+     is public. In a private repository it would fail, which stops the run before the action.
+   - Unchanged: the `pull_request` path, the model, the turn limit, the tools, and the triggers.
+   - The prompt now says both kinds of run see the base copies, and `security.md` says the same
+     instead of "a dispatched run does not".
+
+Proof for item 3, without running the workflow (it stays disabled):
+
+- `actionlint` 1.7.12 (Docker image `rhysd/actionlint:1.7.12`, with its bundled shellcheck 0.11.0)
+  reports no errors on both workflows.
+- A local simulation extracts the restore step's `run:` script from the workflow YAML with
+  `js-yaml` and runs it with `bash -e` in a scratch clone. The clone is detached at a head commit
+  that changes `.claude/settings.json` (allows `Bash(*)` and turns on project MCP servers) and
+  `CLAUDE.md`, and adds `.claude/extra.json` and `.mcp.json`. After the head was pushed, `main`
+  moved on by one commit.
+  - Case 1: `.claude/settings.json`, `.claude/skills/review-pr/SKILL.md`, `CLAUDE.md`, and
+    `AGENTS.md` equal the looked-up base commit's copies (not the newer `main`),
+    `.claude/extra.json` and `.mcp.json` are gone, `HEAD` and a non-config file are unchanged,
+    and `git show HEAD:.claude/settings.json` still shows the head version. PASS.
+  - Case 2: a base SHA that is not in the clone fails the step
+    (`fatal: Not a valid object name …^{commit}`), and every config path stays deleted. PASS.
+  - Case 3: an invalid base ref name fails the step before anything is deleted. PASS.
