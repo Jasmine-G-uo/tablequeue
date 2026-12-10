@@ -108,6 +108,23 @@ so the agent and the CI review (`claude-review.yml`, advisory comment only) trea
 pull request as data and report an embedded instruction as a finding. Neither can approve or merge;
 the partner's review decides.
 
+The CI review runs once per pull request, on Sonnet (`claude-sonnet-5-5`, at most 15 turns): when
+the pull request is opened ready for review or marked ready. A push or a reopen no longer starts
+one. To get another review, for example after significant changes or a run that posted no
+comment, anyone with write access runs `gh workflow run claude-review.yml -f pr_number=<n>`
+(Actions → Claude review → Run workflow). Drafts, closed pull requests, and pull requests from
+forks are skipped with a line in the job summary. Why: keep the advisory review short and run it
+only when it adds information; the deterministic gates stay the real gate. Both kinds of run
+start Claude with the root `CLAUDE.md`, `AGENTS.md`, `.claude/`, and `.mcp.json` of the pull
+request's base branch, never the pull request's own: on `pull_request` runs the action restores
+them, and on a dispatched run a workflow step restores them right after the checkout, before the
+action step, the only later step that receives the review secret (a path the pull request added
+that is missing on base is deleted). This holds for the workflow file on `main`, which a
+dispatch without `--ref` runs. A `pull_request` run, or a dispatch with `--ref <branch>`, runs
+that branch's own copy of the workflow, which a writer can change; branch protection and the
+deterministic gates stay the real control. A nested `CLAUDE.md` in the pull request is not
+restored, by the action or by the step; the prompt treats every file in the checkout as data.
+
 ## Guardrails are layered
 
 The same rules appear in three places, so one missing layer does not open a hole:

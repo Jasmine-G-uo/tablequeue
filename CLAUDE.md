@@ -76,8 +76,9 @@ PR with AI disclosure → green CI → partner review → merge commit. Details 
   reviews already on the PR, and asks the read-only `security-reviewer` agent
   (`.claude/agents/`) for the Risk section. Hooks run on their own: Prettier formats each file
   you edit or write, and the Stop hook runs `npm test` and sends failures back once per turn
-  (only reports after a `[red]` commit). CI adds an advisory AI review comment
-  (`claude-review.yml`).
+  (only reports after a `[red]` commit). CI adds an advisory AI review comment once per PR
+  (`claude-review.yml`, Sonnet); request another with
+  `gh workflow run claude-review.yml -f pr_number=<n>`.
 
 ## Do
 
