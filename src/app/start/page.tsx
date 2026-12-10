@@ -26,6 +26,6 @@ async function Start(): Promise<never> {
   const staff = await requireStaff(() => auth());
   if (staff.ok) redirect("/staff");
   if (staff.status === 401) redirect("/sign-in");
-  // The guest page; it becomes /queue when #23 merges (plan, "Merging with #23").
-  redirect("/account");
+  // The guest page (#14).
+  redirect("/queue");
 }
