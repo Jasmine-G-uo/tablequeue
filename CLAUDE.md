@@ -21,6 +21,7 @@ Auth.js · Vitest · Vercel. Node 24 (`.nvmrc`).
 - Team workflow (sprints, issues, branches, PRs, review): @docs/claude/workflow.md
 - Security rules, OWASP Top 10, Definition of Done: @docs/claude/security.md
 - Context management (`/clear`, `/compact`, `--continue`, subagents): @docs/claude/context-management.md
+- Auto-memory versus the repository docs, and what goes where: @docs/claude/memory.md
 - Next.js 16 agent rules (maintained by `next dev`): @AGENTS.md
 
 ## Commands
@@ -110,3 +111,10 @@ PR with AI disclosure → green CI → partner review → merge commit. Details 
 - Domain functions in `src/lib/queue/` are pure and return `Result<T>` / `QueueError`.
 - User ids are string UUIDs; roles are exactly `"guest" | "staff"`.
 - Ownership always comes from the session, never from a client-supplied id.
+
+## Security (OWASP Top 10; all ten rows and CSRF in [security.md](docs/claude/security.md))
+
+- **A01 access:** role checks in every server action and route handler; ownership from the session.
+- **A03 injection:** parameterized SQL only; every request body is validated before use.
+- **A02/A05/A07 auth:** salted hashes, sign-in lockout, 8 h sessions, no secrets in repo or logs.
+- **Gates:** `npm audit` (A06), secret scanning (A05), `npm ci` and branch protection (A08).
