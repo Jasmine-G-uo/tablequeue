@@ -254,7 +254,7 @@ the owner's choice is recorded above.
 | Fix       | `d871d6f` | `memory.md`: pre-review gate findings                                       |
 | Fix       | `643fdbe` | `CLAUDE.md`: A02 logs, secret scanning labelled A05, "all ten rows" pointer |
 | Record    | `0d0ed46` | Commit table, check results, gate findings                                  |
-| Fix       | this      | Code review nits N1–N4: pointer in the heading, line breaks, wording        |
+| Fix       | `67bab7a` | Code review nits N1–N4: pointer in the heading, line breaks, wording        |
 
 ### Results (at `643fdbe`; format, privacy, and link checks rerun after the code-review nits)
 
