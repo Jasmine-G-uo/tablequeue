@@ -335,3 +335,61 @@ merge cleanly. After the merge: the tablet hand check with the real tokens, then
 | The page looks unstyled until #23 merges                                   | Expected (token names only); hand check after the merge                                                       |
 | A guest page link for staff, or staff stuck on `/forbidden`                | `/start` landing, tested under criterion 8                                                                    |
 | Scope creep (polling, staff cancel, ETAs)                                  | Not in #15; polling noted as a follow-up                                                                      |
+
+## How the work was done
+
+1. The 9 acceptance criteria from #15 were committed unchanged as `it.todo` descriptions
+   (`acc5682`), each the title of a `describe` block in the first test file named for it above.
+2. Before criterion 1: `@testing-library/user-event` 14.6.8 (`c12294a`, approved). Between
+   criteria 1 and 2: #14's `restaurantTimeZone` reader, byte for byte (`9ec1a09`).
+3. Each criterion went red → green (→ refactor). Red commits change only test files and quote the
+   failing output (and the typecheck error, when a test names a module or prop that does not
+   exist yet). The two predicted first-run passes have their own pin commits, each with its
+   mutants and their failures in the body.
+4. Self-check before each commit: `npm run lint && npm run format:check && npm run typecheck &&
+npm test`, plus `npm run test:integration` for database, auth, and action changes. Unit tests
+   that depend on the zone also ran with `TZ=UTC` before their green; the `Promise.all` race
+   cases ran with `--repeats=9`.
+
+| #   | Criterion      | Pin       | Red       | Green     | Refactor  |
+| --- | -------------- | --------- | --------- | --------- | --------- |
+| 1   | Staff seed     |           | `64affd9` | `4d7af1b` |           |
+| 2   | Queue list     |           | `2c0d38e` | `6464036` |           |
+| 3   | Empty queue    |           | `9a3b91f` | `14e2288` |           |
+| 4   | Call next      |           | `a55087f` | `955d628` |           |
+| 5   | Call next race |           | `1576963` | `da5d01c` |           |
+| 6   | Seat / skip    |           | `80c43ba` | `d510ece` |           |
+| 7   | Not called     |           | `67a2efd` | `fba1af0` |           |
+| 8   | Access         | `6c0da52` | `c46fb3b` | `bf7e30a` | `23f067f` |
+| 9   | Labels         | `d297bdd` | `79a4af3` | `a2dd593` |           |
+
+Criterion 8's pin was added with #23's later changes, so its prediction was committed first
+(`eb553ae`); criterion 9's was in the plan from the start.
+
+## Decisions made while testing
+
+- **Tests beyond the table above**, each named in its commit body: the page hands the view each
+  server action (Call next, Seat / Skip, Sign out); seat / skip ignore a `to` field in the form
+  and send a missing `entryId` on as `null` (404); an entry of another restaurant is
+  `not_found`.
+- **`asStaff` helper** (`23f067f`): the three actions shared the guard, the time-zone read, the
+  call, and `refresh()`, so they now differ only in the service call. `callNextAction` keeps
+  `useActionState`'s two parameters, with a scoped `eslint-disable` that says why.
+- **One action state, no hidden field** (criterion 9's green): each form dispatches
+  `[serverAction, formData]` to one `useActionState`, so the single status region always shows
+  the latest result and nothing extra is posted. The target status still comes from which server
+  action runs. Trade-off: a press before hydration does nothing instead of posting the form.
+- **Row button names:** visible "Seat" / "Skip" plus an sr-only "number 12". The space sits
+  outside the span, because `dom-accessibility-api` (Testing Library) trims a span's leading
+  space ("Seatnumber 12").
+- **Refusal messages:** a `Record` over every error code in the view, so a new code fails
+  typecheck until it has a message; the two guest-only codes share a generic one.
+
+## Incident: bcrypt timeouts under load
+
+Other sessions on the same machine kept the load average between 11 and 91. The bcrypt tests in
+`src/lib/auth/authenticate.integration.test.ts`, and in three full unit runs those in
+`src/lib/auth/password.test.ts`, then ran just past Vitest's 5 s limit, sometimes with a
+follow-on assertion failure in the same file. They pass alone and at low load, and no #15 commit
+touches them. The owner chose (2026-12-09) to
+rerun the file alone and fix the limit in a follow-up; commit bodies say when a rerun was needed.
