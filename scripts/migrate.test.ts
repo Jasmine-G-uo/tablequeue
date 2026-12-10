@@ -452,6 +452,22 @@ describe("main: errors the migrate CLI prints to the build log", () => {
     expect(code).toBe(1);
     expect(output).toBe(message);
   });
+  it("redacts a long message in linear time, with the same output as before", async () => {
+    // A scheme longer than the 32 characters any real scheme needs still redacts the userinfo.
+    const longScheme = `${"x".repeat(40)}postgresql://owner:s3cret-pw@${EXAMPLE_HOST}/neondb`;
+    expect((await printedFor(longScheme)).output).toBe(
+      `${"x".repeat(40)}postgresql://[redacted]@${EXAMPLE_HOST}/neondb`,
+    );
+
+    // ~200 KB without whitespace or "://": the userinfo rule must not rescan it from every start.
+    const letters = "a".repeat(200_000);
+    const message = `${letters} postgresql://owner:s3cret-pw@${EXAMPLE_HOST}/neondb`;
+    const started = performance.now();
+    const { output } = await printedFor(message);
+    const elapsedMs = performance.now() - started;
+    expect(output).toBe(`${letters} postgresql://[redacted]@${EXAMPLE_HOST}/neondb`);
+    expect(elapsedMs).toBeLessThan(200);
+  }, 120_000);
   it("keeps a role name in a server message, without the password", async () => {
     // A role name is not a secret and tells the reader which role failed (AD-9).
     const serverMessage = 'password authentication failed for user "neondb_owner"';
