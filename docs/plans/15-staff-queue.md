@@ -375,6 +375,11 @@ added; the file is now identical to main's). `package.json`'s dependencies, the 
 `time-zone.ts` merged cleanly and match main. The last row then moved `/start`'s guest target
 from `/account`, which #23 removed, to `/queue`.
 
+Before the PR opened, `main` was merged once more (`47156ba`: #30, #37, #38, #40), with no
+conflicts. #15 changes nothing under `src/lib/queue/`, so the mutation-testing rule from #40 does
+not apply. The full self-check, the coverage thresholds, `next build`, and `npm audit` passed
+there.
+
 ## Decisions made while testing
 
 - **Tests beyond the table above**, each named in its commit body: the page hands the view each
@@ -407,4 +412,5 @@ The merge of `main` brought #23's 30 s limit for `password.test.ts`, which ended
 timeouts. The integration files still time out under load: at `f574170`, 8 of 98 integration
 tests in `authenticate.integration.test.ts` and `users.integration.test.ts` (both identical to
 main) took 5.2–10.7 s, also when rerun alone; with `--testTimeout=30000` on the command line
-(not committed) both files pass 16 of 16. The follow-up gives them the same 30 s limit.
+(not committed) both files pass 16 of 16. At `47156ba`, at load average 5–20, all 100
+integration tests passed on the first run. The follow-up gives them the same 30 s limit.
