@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { parseEnv } from "node:util";
-import { describe, expect, it } from "vitest";
-import { staffSeedInput } from "./seed-staff.mjs";
+import { describe, expect, it, vi } from "vitest";
+import { main, staffSeedInput } from "./seed-staff.mjs";
 
 const EMAIL = "host-stand@example.com";
 const PASSWORD = "open-sesame-12";
@@ -77,5 +77,56 @@ describe("staff seed script", () => {
       // An empty placeholder can never become a real password by accident.
       expect(refusal(example)?.message).toContain("STAFF_PASSWORD");
     });
+
+    // security-reviewer on PR #41: the seed may run against production, and a driver error can
+    // carry the connection string's password. The CLI prints failures like the migrate CLI does.
+    it("prints a failure without the password from DATABASE_URL, and exits 1", async () => {
+      const url =
+        "postgresql://neondb_owner:s3cret-pw@ep-example-123.us-east-2.aws.neon.tech/neondb";
+      const printed: string[] = [];
+
+      const code = await main(
+        { STAFF_EMAIL: EMAIL, STAFF_PASSWORD: PASSWORD, DATABASE_URL: url },
+        {
+          connect: async () => {
+            throw new Error(`could not connect to ${url}?sslmode=require&password=s3cret-2`);
+          },
+          log: (line) => printed.push(line),
+          error: (line) => printed.push(line),
+        },
+      );
+
+      expect(code).toBe(1);
+      expect(printed.join("\n")).not.toMatch(/s3cret/);
+      expect(printed.join("\n")).toContain("ep-example-123.us-east-2.aws.neon.tech");
+    });
+
+    // One bcrypt hash at cost 12; the same 30 s limit as password.test.ts, for a loaded machine.
+    it(
+      "prints only whether the account was created, never the email or password, and exits 0",
+      { timeout: 30_000 },
+      async () => {
+        const printed: string[] = [];
+        const db = {
+          query: vi.fn(async () => ({ rows: [{ id: "u1", created: true }] })),
+          end: vi.fn(async () => {}),
+        };
+        const connect = vi.fn(async () => db);
+
+        const code = await main(
+          {
+            STAFF_EMAIL: EMAIL,
+            STAFF_PASSWORD: PASSWORD,
+            DATABASE_URL: "postgresql://localhost/x",
+          },
+          { connect, log: (line) => printed.push(line), error: (line) => printed.push(line) },
+        );
+
+        expect(code).toBe(0);
+        expect(printed).toEqual(["staff account created"]);
+        expect(connect).toHaveBeenCalledWith("postgresql://localhost/x");
+        expect(db.end).toHaveBeenCalledOnce();
+      },
+    );
   });
 });
