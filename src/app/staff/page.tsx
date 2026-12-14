@@ -9,6 +9,7 @@ import { serviceDayFor } from "@/lib/queue-service/service-day";
 import { staffQueue } from "@/lib/queue-service/staff";
 import { restaurantTimeZone } from "@/lib/queue-service/time-zone";
 import { callNextAction, seatAction, skipAction } from "./actions";
+import { toStaffEntry } from "./staff-entry";
 import { StaffQueueView } from "./staff-queue-view";
 
 export const metadata = { title: "Queue · TableQueue" };
@@ -35,7 +36,7 @@ async function StaffQueue() {
   });
   return (
     <StaffQueueView
-      entries={entries}
+      entries={entries.map(toStaffEntry)}
       timeZone={timeZone}
       callNext={callNextAction}
       seat={seatAction}

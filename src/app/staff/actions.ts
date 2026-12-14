@@ -10,9 +10,10 @@ import { toHttpError, type HttpError } from "@/lib/queue-service/http";
 import { serviceDayFor } from "@/lib/queue-service/service-day";
 import { callNextEntry, markEntry } from "@/lib/queue-service/staff";
 import { restaurantTimeZone } from "@/lib/queue-service/time-zone";
+import { type StaffEntry, toStaffEntry } from "./staff-entry";
 
 /** The latest staff action's result for the view: the changed entry, or the refusal. */
-export type StaffActionState = { entry: QueueEntry } | HttpError | undefined;
+export type StaffActionState = { entry: StaffEntry } | HttpError | undefined;
 
 /** Who acts and when: the session's staff member, now, and today's service day. */
 interface StaffRequest {
@@ -46,7 +47,7 @@ async function asStaff(
   });
   // After every service call, so the list shows the queue as it is now, also after a refusal.
   refresh();
-  return result.ok ? { entry: result.value } : toHttpError(result.error);
+  return result.ok ? { entry: toStaffEntry(result.value) } : toHttpError(result.error);
 }
 
 export async function callNextAction(

@@ -1,9 +1,10 @@
 "use client";
 
 import { useActionState } from "react";
-import type { QueueEntry, QueueStatus } from "@/lib/queue/queue";
+import type { QueueStatus } from "@/lib/queue/queue";
 import type { HttpError } from "@/lib/queue-service/http";
 import type { StaffActionState } from "./actions";
+import type { StaffEntry } from "./staff-entry";
 
 type StaffAction = (state: StaffActionState, formData: FormData) => Promise<StaffActionState>;
 
@@ -48,7 +49,7 @@ export function StaffQueueView({
   skip,
   signOut,
 }: {
-  entries: QueueEntry[];
+  entries: StaffEntry[];
   /** The restaurant's zone, so "Joined" shows the host stand's clock, not the device's. */
   timeZone: string;
   callNext: StaffAction;
@@ -106,7 +107,7 @@ function QueueTable({
   seat,
   skip,
 }: {
-  entries: QueueEntry[];
+  entries: StaffEntry[];
   time: Intl.DateTimeFormat;
   seat: (formData: FormData) => void;
   skip: (formData: FormData) => void;
@@ -155,7 +156,7 @@ function EntryButton({
   label,
 }: {
   action: (formData: FormData) => void;
-  entry: QueueEntry;
+  entry: StaffEntry;
   label: string;
 }) {
   return (
