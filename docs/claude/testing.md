@@ -41,11 +41,28 @@ make it pass, and never mark a criterion done without a test that proves it.
   status × target × role).
 - Race tests use two pooled connections fired with `Promise.all` and assert exactly one winner.
 - No snapshot tests for logic; assert observable results and error codes.
+- Property tests (fast-check, #34) live next to the example tests as `*.property.test.ts` in the
+  `unit` project: plain `fc.assert(fc.property(…))` in an `it`, default runs, no fixed seed (a
+  failure prints the seed and path to replay). Oracles come from the PRD, never from the function
+  under test, and each property's mutants must fail before it is committed.
 
 ## Coverage
 
 Coverage counts `src/lib/**`. Each module adds its own threshold line in `vitest.config.mts`
 (`"src/lib/queue/**"`: at least 70%, aim for ~90% branches). CI fails below the threshold.
+
+## Mutation testing
+
+Coverage shows which code the tests run; mutation testing shows whether they would notice it
+changing. `npm run test:mutation` runs Stryker on the queue domain (`src/lib/queue/**/*.ts`,
+test files excluded) with only the queue unit tests (`vitest.stryker.config.mts`, never the
+integration project). It takes a few seconds; run it after changing `src/lib/queue/`.
+
+- `thresholds.break` is **95** (`stryker.config.mjs`): the command exits non-zero below it.
+- A surviving mutant is either killed by a test, committed as above (a test that passes on its
+  first run is a `pin` with that mutant as its evidence), or listed as equivalent with a
+  one-line reason in [`docs/mutation-report.md`](../mutation-report.md).
+- It is not a CI job; the HTML report goes to the git-ignored `reports/mutation/`.
 
 ## Self-check before every commit
 
