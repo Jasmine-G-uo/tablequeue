@@ -79,6 +79,19 @@ describe("StaffQueueView", () => {
         ["13", "2", "Called", "1:45 AM"],
       ]);
     });
+
+    it("shows a called row on the called surface, so it stands out from the waiting rows (plan §2.5)", () => {
+      renderView([
+        entry({ number: 12, status: "waiting" }),
+        entry({ id: "33333333-3333-4333-8333-333333333333", number: 13, status: "called" }),
+      ]);
+      const [waitingRow, calledRow] = [...document.querySelectorAll("tbody tr")];
+
+      // The attribute swaps the tokens; the classes paint the row with them (jsdom has no CSS).
+      expect(calledRow).toHaveAttribute("data-surface", "called");
+      expect(calledRow).toHaveClass("bg-surface", "text-ink");
+      expect(waitingRow).not.toHaveAttribute("data-surface");
+    });
   });
 
   describe("**Empty queue:** With no `waiting` or `called` entries, the page shows an empty-queue state.", () => {
