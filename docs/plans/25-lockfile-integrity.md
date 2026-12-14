@@ -244,3 +244,53 @@ if (mismatches) {
 writeFileSync(file, JSON.stringify(lock, null, 2) + "\n");
 console.log(`resolved set on ${todo.length} entries; dist.integrity matched on all ${todo.length}`);
 ```
+
+## Result
+
+Regenerated on 2026-12-14 over `main` at `80bbd4d` (after #39 and #40), following the plan's
+steps 1–6 with `--before=2026-12-14T22:34:07Z`.
+
+**The starting point had grown.** `main`'s lockfile had 761 entries, 459 of them without either
+field. The 6 new ones were added in `ef3c0d1` (#40's merge of `main`). They are the bundled
+dependencies of `@tailwindcss/oxide-wasm32-wasi` (`"inBundle": true`), the same 6 that
+`--package-lock-only` adds.
+
+**Before and after** (`lockcheck.mjs`, `before` = `main`'s lockfile at `80bbd4d`):
+
+```text
+before-80bbd4d.lock.json: 761 entries, 459 missing resolved, 459 missing integrity
+package-lock.json: 761 entries, 0 missing resolved, 0 missing integrity
+path -> version: 0 added, 0 removed, 0 changed
+other fields changed in 1 entries
+  * node_modules/eslint: deprecated
+```
+
+- Step 2 (npm's fix-up) wrote `integrity` on all 761 entries. Step 3 set `resolved` on 459, and
+  the registry's `dist.integrity` matched npm's on all 459.
+- Step 4: a second `npx npm@11.19.1 install` left the file byte-identical.
+- Step 5, in the worktree: `npx npm@11.19.1 install` and `npx npm@11.19.1 ci` left it unchanged.
+  `npx npm@11.19.1 audit signatures`: "652 packages have verified registry signatures" (exit 0).
+- The criterion 1 one-liner prints `0 missing`.
+- `git diff --numstat main -- package-lock.json`: `919 0`. Only lines were added: 459 × 2 fields
+  plus the `deprecated` line on `eslint`, which the registry now carries for 9.39.5.
+
+**The 6 bundled entries.** npm's fix-up gave them `integrity` and the script gave them `resolved`,
+both their own registry tarball's (checked like the rest). npm kept both through the rewrites and
+`npm ci`. npm installs bundled packages from the parent's tarball, and only on wasm32, so it never
+fetches these URLs. They are unused but correct. This meets criterion 1 as written ("every
+non-link entry").
+
+**Checks** (`AUTH_SECRET`, `DATABASE_URL` and `TEST_DATABASE_URL` as in CI, against the local
+Postgres on port 5433):
+
+| Check                      | Result                                    |
+| -------------------------- | ----------------------------------------- |
+| `npm run lint`             | pass                                      |
+| `npm run format:check`     | pass                                      |
+| `npm run typecheck`        | pass                                      |
+| `npm test`                 | 25 files, 405 tests passed                |
+| `npm run test:integration` | 6 files, 72 tests passed                  |
+| `npm run build`            | compiled                                  |
+| `npm run test:mutation`    | mutation score 97.50 (break threshold 95) |
+
+CI on the PR is still to come.
