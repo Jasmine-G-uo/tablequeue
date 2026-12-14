@@ -70,6 +70,32 @@ describe("staff queue page", () => {
       expect(StaffQueueView).toHaveBeenCalledOnce();
       expect(StaffQueueView.mock.calls[0][0]).toMatchObject({ entries, timeZone: "Asia/Tokyo" });
     });
+
+    // security-reviewer on PR #41: the view shows five fields, so a guest's account id and the
+    // restaurant id never reach the staff tablet's page payload.
+    it("hands the view each entry's id, number, party size, status, and time joined, and nothing else", async () => {
+      auth.mockResolvedValue({ user: { id: STAFF_ID, role: "staff" } });
+      staffQueue.mockResolvedValue([
+        {
+          id: "entry-1",
+          restaurantId: "00000000-0000-4000-8000-000000000001",
+          guestId: "11111111-1111-4111-8111-111111111111",
+          partySize: 2,
+          serviceDay: "2026-11-21",
+          number: 3,
+          status: "waiting",
+          joinedAt: NOW,
+          statusChangedAt: NOW,
+        },
+      ]);
+
+      await renderStaffQueue();
+
+      const { entries } = StaffQueueView.mock.calls[0][0] as { entries: unknown[] };
+      expect(entries).toEqual([
+        { id: "entry-1", number: 3, partySize: 2, status: "waiting", joinedAt: NOW },
+      ]);
+    });
   });
 
   describe('**Call next:** "Call next" changes the lowest-numbered `waiting` entry to `called`; with no `waiting` entries it changes nothing and returns `queue_empty`.', () => {

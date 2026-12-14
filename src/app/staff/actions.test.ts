@@ -16,6 +16,20 @@ const STAFF_ID = "44444444-4444-4444-8444-444444444444";
 const ENTRY_ID = "22222222-2222-4222-8222-222222222222";
 // 16:00 UTC on the 20th is already the 21st in Tokyo, so the server's own zone cannot pass.
 const NOW = new Date("2026-11-20T16:00:00Z");
+// security-reviewer on PR #41: the staff screen shows five fields of an entry, so a guest's account
+// id and the restaurant id stay on the server. The service returns whole rows like this one.
+const FULL_ENTRY = {
+  id: ENTRY_ID,
+  restaurantId: "00000000-0000-4000-8000-000000000001",
+  guestId: "11111111-1111-4111-8111-111111111111",
+  partySize: 4,
+  serviceDay: "2026-11-21",
+  number: 12,
+  status: "called",
+  joinedAt: NOW,
+  statusChangedAt: NOW,
+};
+const SHOWN = { id: ENTRY_ID, number: 12, partySize: 4, status: "called", joinedAt: NOW };
 
 function form(fields: Record<string, string>): FormData {
   const data = new FormData();
@@ -51,6 +65,13 @@ describe("staff queue actions", () => {
         serviceDay: "2026-11-21",
       });
       expect(refresh).toHaveBeenCalledOnce();
+    });
+
+    it("returns only what the staff screen shows of the called entry, never a guest's or restaurant's id", async () => {
+      auth.mockResolvedValue({ user: { id: STAFF_ID, role: "staff" } });
+      callNextEntry.mockResolvedValue({ ok: true, value: FULL_ENTRY });
+
+      expect(await callNextAction(undefined, new FormData())).toEqual({ entry: SHOWN });
     });
 
     it("returns 409 queue_empty when nobody is waiting, and still refreshes the list", async () => {
@@ -91,6 +112,18 @@ describe("staff queue actions", () => {
           serviceDay: "2026-11-21",
         });
         expect(refresh).toHaveBeenCalledOnce();
+      },
+    );
+
+    it.each(actions)(
+      "%s returns only what the staff screen shows of the entry, never a guest's or restaurant's id",
+      async (_name, action, to) => {
+        auth.mockResolvedValue({ user: { id: STAFF_ID, role: "staff" } });
+        markEntry.mockResolvedValue({ ok: true, value: { ...FULL_ENTRY, status: to } });
+
+        expect(await action(undefined, form({ entryId: ENTRY_ID }))).toEqual({
+          entry: { ...SHOWN, status: to },
+        });
       },
     );
 
