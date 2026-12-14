@@ -424,6 +424,32 @@ document 2, and open an issue for 3.
    the page and the actions' results pass through it. The queue service still returns whole
    rows.
 
+## Tablet hand check (2026-12-14)
+
+The check #15's Delivery asks for before merge, run on the PR head with `main` merged in. Claude
+ran it in the desktop app's browser at 768×1024 (portrait) and 1024×768 (landscape), against
+`next dev` with throwaway values and a throwaway database (`tablequeue_handcheck_15`, dropped
+afterwards): one seeded staff account and today's entries 1–6 (1 seated, 2–6 waiting) plus
+yesterday's `called` entry. No `.env.local` was read or written.
+
+- Signed out, `/staff` goes to sign-in; staff sign-in goes through `/start` to `/staff`; a
+  signed-in guest gets `/forbidden`; Sign out returns to sign-in.
+- The list showed 2–6 by number with Pacific times; the seated entry and yesterday's were hidden.
+  Call next, Seat, and Skip each updated the list and the status region ("Number 2 called.",
+  "Number 2 seated.", "Number 3 skipped."); two called rows each had their own Seat / Skip. With
+  the queue empty, "No parties waiting." showed, and Call next answered "No parties are waiting."
+- No horizontal scroll in either orientation; every button is 48 px tall; text contrast is
+  9.2:1 (10.1:1 on Call next); the focus ring is a 3 px outline in the surface's focus colour; no
+  `tabindex` above 0.
+- **Found:** a called row looked like a waiting row. The decision table (Design tokens) says a
+  called row uses `data-surface="called"`, which the view never set. Fixed test-first (red
+  `7fd146c`, green `af46089`): the row takes the called surface (basil, white text, 10.1:1;
+  white focus ring and button borders), and every cell gets `px-3 py-2`, so the band has room
+  around its text and two called rows' buttons no longer touch. Checked again at both sizes.
+- In the browser tool, a click on the sign-in and register buttons sometimes posted nothing
+  (no request, no console error, the form already hydrated); `requestSubmit()` and a second
+  click worked. Not reproduced as an app bug, and those forms are #2's and #14's.
+
 ## Incident: bcrypt timeouts under load
 
 Other sessions on the same machine kept the load average between 11 and 91. The bcrypt tests in
