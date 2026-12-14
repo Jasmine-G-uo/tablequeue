@@ -231,7 +231,8 @@ ON CONFLICT ((lower(email))) DO UPDATE SET password_hash = EXCLUDED.password_has
 WHERE users.role = 'staff' RETURNING id, (xmax = 0) AS created`. No row back → the email is a
   guest's → throw. Returns `{ id, created }`.
 - CLI block: `DATABASE_URL` through `withExplicitSslMode`, prints only "staff account created" or
-  "staff account updated" (no email, no password), exit 1 with the message on error.
+  "staff account updated" (no email, no password), exit 1 with the message on error. (The
+  security review moved this into a tested `main()` that redacts the message; see below.)
 - `.env.example`: `STAFF_EMAIL=staff@example.com` and an empty `STAFF_PASSWORD=` with a comment
   (an empty value makes the script refuse, so a placeholder can never become a real password).
   Locally only; on Vercel nothing reads them (no new Vercel variable).
@@ -301,7 +302,8 @@ No other first-run pass is expected; one that happens is a stop.
 
 - `callNextEntry`'s compare-and-set `conflict` while holding the row lock: unreachable; it is
   `compareAndSetStatus`'s existing branch, passed through.
-- `seed-staff.mjs`'s CLI block (`process.exit(1)`), like `migrate.mjs`'s.
+- `seed-staff.mjs`'s CLI line, `process.exit(await main(process.env))`. Since the security
+  review (below), everything it runs is in `main()`, which has its own tests.
 
 ### TDD order and commits
 
@@ -398,6 +400,29 @@ there.
   space ("Seatnumber 12").
 - **Refusal messages:** a `Record` over every error code in the view, so a new code fails
   typecheck until it has a message; the two guest-only codes share a generic one.
+
+## Security review (PR #41)
+
+`security-reviewer` ran on the PR before it left draft
+([comment](https://github.com/Jasmine-G-uo/tablequeue/pull/41#issuecomment-7716151258)): no
+blocking findings, four non-blocking. The owner chose (2026-12-14) to fix 1 and 4 in this PR,
+document 2, and open an issue for 3.
+
+1. **The seed printed a raw error message** (A02 / A05), which could include the password from
+   `DATABASE_URL`. Fixed test-first (red `5b0680c`, green `9ee4a8d`): the CLI is now
+   `main(env, { connect, log, error })`, which prints failures through `migrate.mjs`'s
+   `redact()`. That function gained `export`, its only change; it was already tested there.
+2. **A new staff password does not end sessions** (A07): sessions are signed JWTs that last up
+   to 8 hours. Documented next to `STAFF_PASSWORD` in `.env.example`: to sign out a lost tablet
+   at once, also replace `AUTH_SECRET`, which signs everyone out. A per-user session version
+   checked on each request would need a database read in `requireStaff`; not at this scope.
+3. **Denied actions are not logged** (A09). The guest side has the same gap, and so do failed
+   sign-ins, so it is its own issue: #42.
+4. **Whole queue rows reached the browser** (data minimization), including each guest's account
+   id. Fixed test-first (red `372544d`, green `694fdfb`): `StaffEntry` and `toStaffEntry`
+   (`src/app/staff/staff-entry.ts`) keep the id, number, party size, status, and time joined;
+   the page and the actions' results pass through it. The queue service still returns whole
+   rows.
 
 ## Incident: bcrypt timeouts under load
 
