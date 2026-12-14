@@ -8,6 +8,7 @@ import pg from "pg";
 import { hashPassword } from "../src/lib/auth/password.ts";
 import { validateRegistration } from "../src/lib/auth/validation.ts";
 import { withExplicitSslMode } from "../src/lib/db/ssl-mode.mjs";
+import { redact } from "./migrate.mjs";
 
 /**
  * The staff account from the environment: the guest rules for email and password (normalized
@@ -49,23 +50,57 @@ export async function seedStaff(db, { email, password }) {
   return { id: rows[0].id, created: rows[0].created };
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+/**
+ * @typedef {{
+ *   query: (text: string, values?: unknown[]) => Promise<{ rows: any[] }>,
+ *   end: () => Promise<void>,
+ * }} SeedClient
+ */
+
+/**
+ * @param {string} url
+ * @returns {Promise<SeedClient>}
+ */
+async function connectTo(url) {
+  const client = new pg.Client({ connectionString: withExplicitSslMode(url) });
+  await client.connect();
+  return client;
+}
+
+/**
+ * The seed CLI: reads the account, connects, seeds, and prints one line. Returns the process exit
+ * code. A failure's message goes through the migrate CLI's `redact`, because a driver error can
+ * carry the connection string's password. `connect`, `log` and `error` are injectable for tests.
+ * @param {Record<string, string | undefined>} env
+ * @param {{
+ *   connect?: (url: string) => Promise<SeedClient>,
+ *   log?: (line: string) => void,
+ *   error?: (line: string) => void,
+ * }} [deps]
+ * @returns {Promise<number>}
+ */
+export async function main(
+  env,
+  { connect = connectTo, log = console.log, error = console.error } = {},
+) {
   try {
-    const account = staffSeedInput(process.env);
-    if (!process.env.DATABASE_URL) throw new Error("DATABASE_URL is not set (see .env.example)");
-    const client = new pg.Client({
-      connectionString: withExplicitSslMode(process.env.DATABASE_URL),
-    });
-    await client.connect();
+    const account = staffSeedInput(env);
+    if (!env.DATABASE_URL) throw new Error("DATABASE_URL is not set (see .env.example)");
+    const client = await connect(env.DATABASE_URL);
     try {
       const { created } = await seedStaff(client, account);
       // No email or password in the output.
-      console.log(created ? "staff account created" : "staff account updated");
+      log(created ? "staff account created" : "staff account updated");
     } finally {
       await client.end();
     }
-  } catch (error) {
-    console.error(error.message);
-    process.exit(1);
+    return 0;
+  } catch (failure) {
+    error(redact(failure.message));
+    return 1;
   }
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) {
+  process.exit(await main(process.env));
 }
