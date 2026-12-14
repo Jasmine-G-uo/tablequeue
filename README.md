@@ -16,16 +16,20 @@ npm run dev      # http://localhost:3000
 
 ## Scripts
 
-| Command                    | What it does                       |
-| -------------------------- | ---------------------------------- |
-| `npm run dev`              | Start the dev server               |
-| `npm run build`            | Production build                   |
-| `npm run lint`             | ESLint                             |
-| `npm run format:check`     | Prettier check                     |
-| `npm run typecheck`        | `next typegen && tsc --noEmit`     |
-| `npm test`                 | Unit tests (Vitest, node)          |
-| `npm run test:integration` | Integration tests (Vitest, node)   |
-| `npm run test:coverage`    | Unit tests with coverage (src/lib) |
+| Command                    | What it does                                         |
+| -------------------------- | ---------------------------------------------------- |
+| `npm run dev`              | Start the dev server                                 |
+| `npm run build`            | Production build                                     |
+| `npm run lint`             | ESLint                                               |
+| `npm run format:check`     | Prettier check                                       |
+| `npm run typecheck`        | `next typegen && tsc --noEmit`                       |
+| `npm test`                 | Unit tests (Vitest, node)                            |
+| `npm run test:integration` | Integration tests (Vitest, node)                     |
+| `npm run test:coverage`    | Unit tests with coverage (src/lib)                   |
+| `npm run test:mutation`    | Stryker mutation testing of src/lib/queue (break 95) |
+
+Mutation score: 97.50 (156 of 160 mutants killed; the 4 survivors are equivalent). Details and
+equivalent mutants: [docs/mutation-report.md](docs/mutation-report.md).
 
 ## How we work
 

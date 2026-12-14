@@ -29,7 +29,9 @@ become failing tests. Vague issues ("add search") are rewritten before work star
 5. **Open a PR** with the template: what changed, how it was validated, the phase → commit table
    for Explore/Plan/Implement/Commit, and the AI disclosure. Use `Closes #n` only when every
    criterion passes.
-6. **CI** must be green. Do not skip, weaken, or disable a check to get green.
+6. **CI** must be green. Do not skip, weaken, or disable a check to get green. The advisory AI
+   review comment runs once, when the PR is opened ready for review or marked ready; after
+   significant changes, request another with `gh workflow run claude-review.yml -f pr_number=<n>`.
 7. **Review:** the other partner reviews. Address every comment with a fix commit or a reply, and
    answer with `Fixed in <full sha>`. Never self-approve.
 8. **Merge** with a merge commit (squash and rebase are disabled, so TDD history survives). Before
