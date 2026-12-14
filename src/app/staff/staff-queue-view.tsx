@@ -113,7 +113,9 @@ function QueueTable({
   skip: (formData: FormData) => void;
 }) {
   return (
-    <table className="w-full text-left text-lg">
+    // Every cell is padded, so the called band has room around its text and buttons and the
+    // columns still line up with the headers.
+    <table className="w-full text-left text-lg [&_td]:px-3 [&_td]:py-2 [&_th]:px-3 [&_th]:py-2">
       <caption className="sr-only">Today&apos;s queue</caption>
       <thead>
         <tr>
@@ -125,22 +127,30 @@ function QueueTable({
         </tr>
       </thead>
       <tbody>
-        {entries.map((entry) => (
-          <tr key={entry.id}>
-            <td>{entry.number}</td>
-            <td>{entry.partySize}</td>
-            <td>{STATUS_LABEL[entry.status]}</td>
-            <td>{time.format(entry.joinedAt)}</td>
-            <td>
-              {entry.status === "called" ? (
-                <div className="flex gap-3">
-                  <EntryButton action={seat} entry={entry} label="Seat" />
-                  <EntryButton action={skip} entry={entry} label="Skip" />
-                </div>
-              ) : null}
-            </td>
-          </tr>
-        ))}
+        {entries.map((entry) => {
+          const called = entry.status === "called";
+          // A called row takes the called surface's tokens (plan §2.5), so it stands out at a glance.
+          return (
+            <tr
+              key={entry.id}
+              data-surface={called ? "called" : undefined}
+              className={called ? "bg-surface text-ink" : undefined}
+            >
+              <td>{entry.number}</td>
+              <td>{entry.partySize}</td>
+              <td>{STATUS_LABEL[entry.status]}</td>
+              <td>{time.format(entry.joinedAt)}</td>
+              <td>
+                {called ? (
+                  <div className="flex gap-3">
+                    <EntryButton action={seat} entry={entry} label="Seat" />
+                    <EntryButton action={skip} entry={entry} label="Skip" />
+                  </div>
+                ) : null}
+              </td>
+            </tr>
+          );
+        })}
       </tbody>
     </table>
   );
