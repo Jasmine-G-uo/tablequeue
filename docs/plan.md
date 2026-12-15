@@ -1,8 +1,8 @@
 # TableQueue — Architecture and Delivery Plan
 
-- Status: v6 (Sprint 2) — v2 revised after [independent review](reviews/plan-review.md); v3 settles the queue-domain interface (#3); v4 records the queue-service errors and HTTP mapping (#9); v5 records the guest join and cancel rules and the design tokens (#14); v6 records the #14 review follow-ups (guard before the time zone, request-time session reads, outcome announcements)
+- Status: v7 (end of Sprint 2) — v2 revised after [independent review](reviews/plan-review.md); v3 settles the queue-domain interface (#3); v4 records the queue-service errors and HTTP mapping (#9); v5 records the guest join and cancel rules and the design tokens (#14); v6 records the #14 review follow-ups (guard before the time zone, request-time session reads, outcome announcements); v7 records the Sprint 2 issues and what each sprint delivered (§3)
 - Spec: [PRD.md](PRD.md)
-- Last updated: 2026-12-05
+- Last updated: 2026-12-14
 
 ## 1. Approach
 
@@ -206,36 +206,46 @@ The owner-approved guest design (#14) defines tokens that the staff page (#15) r
 
 ### 3.1 Sprint 1 (HW4 scope)
 
-| Issue | Title                                                       | Module(s)    | Branch                   | Depends on |
-| ----- | ----------------------------------------------------------- | ------------ | ------------------------ | ---------- |
-| #1    | Set up project spec, Claude Code rules, permissions, and CI | —            | `chore/1-project-setup`  | —          |
-| #2    | Guest registration and sign-in                              | db, auth     | `feature/2-auth`         | #1         |
-| #3    | Queue domain logic (TDD)                                    | queue-domain | `feature/3-queue-domain` | #1         |
-| #4    | HW4 session log and reflection                              | docs         | `docs/4-hw4-reflection`  | #1         |
+All four issues are done. The review and retrospective are in
+[process/sprint-1.md](process/sprint-1.md).
+
+| Issue | Title                                                       | Module(s)    | Branch                   | Depends on | Status    |
+| ----- | ----------------------------------------------------------- | ------------ | ------------------------ | ---------- | --------- |
+| #1    | Set up project spec, Claude Code rules, permissions, and CI | —            | `chore/1-project-setup`  | —          | Done (#5) |
+| #2    | Guest registration and sign-in                              | db, auth     | `feature/2-auth`         | #1         | Done (#6) |
+| #3    | Queue domain logic (TDD)                                    | queue-domain | `feature/3-queue-domain` | #1         | Done (#7) |
+| #4    | HW4 session log and reflection                              | docs         | `docs/4-hw4-reflection`  | #1         | Done (#8) |
 
 #2 and #3 share only the conventions in §2.1 and can be developed in parallel.
 
 ### 3.2 Sprint 2
 
-Owners, points, the order of work, and file ownership are in
-[process/sprint-2.md](process/sprint-2.md).
+Owners, points, the order of work, file ownership, the review, and the retrospective are in
+[process/sprint-2.md](process/sprint-2.md). Status is as of 2026-12-14; the numbers in
+parentheses are the pull requests.
 
-| Issue | Title                                                                     | Module(s)                                | Branch                                           | Depends on                 |
-| ----- | ------------------------------------------------------------------------- | ---------------------------------------- | ------------------------------------------------ | -------------------------- |
-| #12   | HW5: `/tdd-issue` skill (v1 → v2) and PostgreSQL MCP                      | tooling                                  | `chore/12-tdd-skill-v1`, `chore/12-tdd-skill-v2` | —                          |
-| #9    | Queue schema, service day, and shared queue helpers                       | db, queue-service                        | `feature/9-queue-schema`                         | #12 pull request 1         |
-| #13   | Claude Code quality tools: review skill, hooks, security agent, AI review | tooling, CI                              | `chore/13-claude-quality-tools`                  | —                          |
-| #14   | Guest joins, follows, and cancels a queue entry                           | queue-service, guest-ui                  | `feature/14-guest-queue`                         | #9; pull request after #13 |
-| #15   | Staff runs the queue                                                      | db (staff seed), queue-service, staff-ui | `feature/15-staff-queue`                         | #9; pull request after #13 |
-| #16   | Deploy to Vercel with Neon PostgreSQL                                     | db, deployment                           | `chore/16-deploy`                                | production check: #14, #15 |
-| #17   | E2E test in CI, merged coverage, and README                               | CI, docs                                 | `chore/17-e2e-coverage-readme`                   | #14, #15                   |
-| #11   | Sprint records                                                            | docs                                     | `docs/11-*` (one branch per pull request)        | —                          |
-| #21   | Fix critical cross-spawn advisory failing the dependency audit            | dependencies                             | `chore/21-audit-fix`                             | —                          |
-| #25   | Lockfile entries without resolved/integrity                               | dependencies                             | `chore/25-lockfile-integrity`                    | —                          |
-| #28   | HW5: `/review-pr` v1 → v2 and Playwright MCP                              | tooling                                  | `chore/28-review-pr-v2`                          | #13                        |
+| Issue | Title                                                                     | Module(s)                                | Branch                                           | Depends on                 | Status                                                                                                                        |
+| ----- | ------------------------------------------------------------------------- | ---------------------------------------- | ------------------------------------------------ | -------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| #12   | HW5: `/tdd-issue` skill (v1 → v2) and PostgreSQL MCP                      | tooling                                  | `chore/12-tdd-skill-v1`, `chore/12-tdd-skill-v2` | —                          | Done (#18, #20)                                                                                                               |
+| #9    | Queue schema, service day, and shared queue helpers                       | db, queue-service                        | `feature/9-queue-schema`                         | #12 pull request 1         | Done (#19)                                                                                                                    |
+| #13   | Claude Code quality tools: review skill, hooks, security agent, AI review | tooling, CI                              | `chore/13-claude-quality-tools`                  | —                          | Done (#27)                                                                                                                    |
+| #14   | Guest joins, follows, and cancels a queue entry                           | queue-service, guest-ui                  | `feature/14-guest-queue`                         | #9; pull request after #13 | Done (#23)                                                                                                                    |
+| #15   | Staff runs the queue                                                      | db (staff seed), queue-service, staff-ui | `feature/15-staff-queue`                         | #9; pull request after #13 | Done (#41)                                                                                                                    |
+| #16   | Deploy to Vercel with Neon PostgreSQL                                     | db, deployment                           | `chore/16-deploy`                                | production check: #14, #15 | Open: #24 and #30 merged and the production staff seed run; the production hand check and the secret-scanning evidence remain |
+| #17   | E2E test in CI, merged coverage, and README                               | CI, docs                                 | `chore/17-e2e-coverage-readme`                   | #14, #15                   | Done (#44, #45)                                                                                                               |
+| #11   | Sprint records                                                            | docs                                     | `docs/11-*` (one branch per pull request)        | —                          | #31 and #32 merged; closes with the Sprint 2 records pull request                                                             |
+| #21   | Fix critical cross-spawn advisory failing the dependency audit            | dependencies                             | `chore/21-audit-fix`                             | —                          | Done (#22)                                                                                                                    |
+| #25   | Lockfile entries without resolved/integrity                               | dependencies                             | `chore/25-lockfile-integrity`                    | —                          | Done (#43)                                                                                                                    |
+| #28   | HW5: `/review-pr` v1 → v2 and Playwright MCP                              | tooling                                  | `chore/28-review-pr-v2`                          | #13                        | Done (#29)                                                                                                                    |
+| #33   | Run the CI AI review on Sonnet, once per PR                               | CI                                       | `chore/33-ci-review-once-sonnet`                 | #13                        | Done (#37)                                                                                                                    |
+| #34   | Property-based tests for the queue domain with fast-check                 | queue-domain (tests)                     | `chore/34-property-tests`                        | —                          | Done (#39)                                                                                                                    |
+| #35   | Mutation testing for the queue domain with Stryker                        | queue-domain (tests)                     | `chore/35-mutation-testing`                      | —                          | Done (#40)                                                                                                                    |
+| #36   | Document auto-memory use and summarize OWASP in CLAUDE.md                 | docs                                     | `docs/36-auto-memory`                            | —                          | Done (#38)                                                                                                                    |
+| #42   | Log refused requests and failed sign-ins (OWASP A09)                      | auth, queue-service                      | `feature/<n>-security-logging`                   | —                          | Open, future work                                                                                                             |
 
-#14 and #15 share only the #9 helpers and can be developed in parallel, each in its own worktree.
-#10 (integration-test coverage) is folded into #17.
+#14 and #15 share only the #9 helpers and were developed in parallel, each in its own worktree.
+#10 (integration-test coverage) was folded into #17 and delivered in #44. #26 (the record of how
+AI agents were directed) was folded into #11 and delivered in #31.
 
 ## 4. Risks
 
@@ -251,6 +261,10 @@ Owners, points, the order of work, and file ownership are in
 
 ## 5. Change log
 
+- **v7 (end of Sprint 2, #11):** §3.1 and §3.2 gain a Status column with each issue's pull
+  requests; §3.2 lists the Sprint 2 issues where the backlog list was (first done in #32), adds
+  the issues opened during the sprint (#33–#36, and #42 as future work), and records that #10 and
+  #26 were folded into #17 and #11.
 - **v6 (#14 review follow-ups):** §2.3 "Actions" runs `requireGuest` before
   `restaurantTimeZone()`, the time-zone error never repeats the value, and pages await
   `connection()` before `auth()`; §2.3 "Cancel" also scopes the lookup to the restaurant; §2.5

@@ -43,9 +43,10 @@ team post per standup. Only the links are recorded here; the Slack messages hold
 | 2026-11-24 11:00   | Team post | [Slack](https://aicodingneusj.slack.com/archives/C0CB4SELD0A/p1795546812394289) |
 | 2026-11-30 09:42   | Team post | [Slack](https://aicodingneusj.slack.com/archives/C0CB4SELD0A/p1796060544744989) |
 
-**Against the Project 3 minimum (at least 3 async standups per sprint per partner): not met.**
-Sprint 1 has two standups, so at most two per partner. Sprint 2 keeps its standup links in
-[sprint-2.md](sprint-2.md#standups).
+Sprint 1 has two standups, one short of the Project 3 minimum of three per partner. We posted
+them at milestones (mid-sprint and at the close) and set no fixed cadence. The retrospective below
+turns this into an action item, and Sprint 2 posted four standups on a regular cadence
+([sprint-2.md](sprint-2.md#standups)).
 
 ## Review
 
@@ -86,9 +87,65 @@ Review outcomes and follow-ups:
 - Two follow-up issues were opened during the review round: [#9] (queue persistence, later
   rewritten as the Sprint 2 queue-schema foundation) and [#10] (integration-test coverage, from
   the [#6] review; later folded into [#17]).
-- Not finished in Sprint 1: the standups, review, and retrospective sections of this file. The
-  standups and review were recorded in Sprint 2 under [#11]; the retrospective and the feedback
-  for each partner will be added in a later pull request under [#11].
+- The standups, review, and retrospective sections of this file were written up in Sprint 2
+  under [#11]: the standups and review in [#32], the retrospective and feedback in the Sprint 2
+  records pull request.
+
+## Retrospective
+
+### What went well
+
+- **Every planned point shipped.** All four pull requests were opened on 2026-11-20 and reviewed by
+  the partner the next day, and all four merged on 2026-11-22.
+- **The partner reviews caught real defects before merge.** The [#5 review][r5] found that
+  admins could bypass the protection on `main` and that the counter upsert in the plan had no
+  conflict target, so PostgreSQL would reject it. The [#8 review][r8] found that the HW4 record
+  did not say who wrote criteria 9–12 of [#3]. The admin bypass was closed in the repository
+  settings, and the other two were fixed the same day ([`f3c9d66`][c-f3c9d66],
+  [`5a17001`][c-5a17001]).
+- **The TDD history is easy to audit.** In [#7] every red commit touches only `queue.test.ts`
+  and every green commit only `queue.ts`; [#6] has one red → green cycle per criterion.
+- **Spec before code.** The PRD and the plan were each revised after an independent review
+  (`docs/reviews/`) before any feature branch started.
+
+### What to improve
+
+- **Standups.** Two standups, posted at milestones, left Sprint 1 one short of the minimum.
+- **Stacked branches.** [#6] and [#7] were cut from an older tip of [#5], so each needed the
+  updated [#5] merged in before it could merge (noted in the [#6][r6] and [#7][r7] reviews).
+- **Review findings that outgrew their pull request.** Moving `serviceDayFor` out of the domain
+  left the midnight boundary without a test ([#7 review][r7]), and the coverage gate counted only
+  unit tests ([#6 review][r6]). Both needed issues of their own.
+- **Reviews had no fixed structure.** The Sprint 1 reviews were lists of blocking and
+  non-blocking items, so a reader could not see at a glance that every area (context, logic,
+  tests, architecture, risk) had been checked.
+
+### Action items
+
+| Action                                                                                                   | Owner                           | Outcome in Sprint 2                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| -------------------------------------------------------------------------------------------------------- | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Post standups on a regular cadence: one team post with a Done / Next / Blockers section for each partner | Jiaying (Sprint 2 Scrum Master) | Done: four standups, 2026-12-02 to 2026-12-14 ([sprint-2.md](sprint-2.md#standups))                                                                                                                                                                                                                                                                                                                                                                                 |
+| Make the midnight, UTC-vs-local, and DST tests for `serviceDayFor` criteria of [#9]                      | Jiaying                         | Done in [#19]                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| Count integration-test coverage in the coverage gate ([#10], folded into [#17])                          | Chengling                       | Done in [#44]: one merged report and 80% gates on `src/lib/auth/**` and `src/lib/queue-service/**`                                                                                                                                                                                                                                                                                                                                                                  |
+| Review every pull request with one checklist (C.L.E.A.R.) and a security sub-agent                       | Chengling ([#13])               | Partly: `/review-pr` and `security-reviewer` merged in [#27]. Chengling's reviews of [#23], [#24], [#30]–[#32], [#37]–[#40], and [#45] used the full C.L.E.A.R. format. Jiaying's approvals of [#27], [#29], [#41], [#43], and [#44] at merge time were short; each of those pull requests carries the automated C.L.E.A.R. review from CI, and Jiaying followed up with full post-merge C.L.E.A.R. reviews of [#41][j41], [#43][j43], and [#44][j44] on 2026-12-14 |
+| Branch a stacked pull request from the latest tip of its base, and merge `main` in before merge          | Each pull request's author      | Followed: for example, [#29] retargeted to `main` when [#27] merged                                                                                                                                                                                                                                                                                                                                                                                                 |
+
+## Feedback for each partner
+
+**For Chengling, from Jiaying.** Your reviews of [#5][r5]–[#8][r8] on 2026-11-21 found problems that
+CI could not catch. You read the branch-protection API and showed that admins could bypass `main`,
+which our own security doc called the real backstop. You also caught that the counter upsert would
+fail in PostgreSQL, and on [#8] you traced the issue's edit history to show that criteria 9–12 of
+[#3] were added later, which kept the HW4 record accurate. Every blocking item came with a concrete
+fix, so the follow-up took less than a day, and two of your suggestions became Sprint 2 work: the
+service-day tests in [#9] and the merged coverage gate in [#17].
+
+**For Jiaying, from Chengling.** You opened all four pull requests on the first day, so I could
+review them together against their issues' acceptance criteria. The TDD history in [#7] was simple
+to verify, and you disclosed the two commits that broke typecheck along with the commit that fixed
+them. You answered every review item one by one ([reply on #5][reply5]) and pushed the fixes within
+a day. One thing to try next time: branch stacked pull requests from the latest tip of their base,
+which would have saved the extra merge round on [#6] and [#7].
 
 [#1]: https://github.com/Jasmine-G-uo/tablequeue/issues/1
 [#2]: https://github.com/Jasmine-G-uo/tablequeue/issues/2
@@ -102,6 +159,30 @@ Review outcomes and follow-ups:
 [#10]: https://github.com/Jasmine-G-uo/tablequeue/issues/10
 [#11]: https://github.com/Jasmine-G-uo/tablequeue/issues/11
 [#17]: https://github.com/Jasmine-G-uo/tablequeue/issues/17
+[#19]: https://github.com/Jasmine-G-uo/tablequeue/pull/19
+[#27]: https://github.com/Jasmine-G-uo/tablequeue/pull/27
+[#29]: https://github.com/Jasmine-G-uo/tablequeue/pull/29
+[#41]: https://github.com/Jasmine-G-uo/tablequeue/pull/41
+[#43]: https://github.com/Jasmine-G-uo/tablequeue/pull/43
+[j41]: https://github.com/Jasmine-G-uo/tablequeue/pull/41#issuecomment-7724230547
+[j43]: https://github.com/Jasmine-G-uo/tablequeue/pull/43#issuecomment-7724230953
+[j44]: https://github.com/Jasmine-G-uo/tablequeue/pull/44#issuecomment-7724231403
+[#32]: https://github.com/Jasmine-G-uo/tablequeue/pull/32
+[#44]: https://github.com/Jasmine-G-uo/tablequeue/pull/44
+[#23]: https://github.com/Jasmine-G-uo/tablequeue/pull/23
+[#24]: https://github.com/Jasmine-G-uo/tablequeue/pull/24
+[#30]: https://github.com/Jasmine-G-uo/tablequeue/pull/30
+[#37]: https://github.com/Jasmine-G-uo/tablequeue/pull/37
+[#40]: https://github.com/Jasmine-G-uo/tablequeue/pull/40
+[#45]: https://github.com/Jasmine-G-uo/tablequeue/pull/45
+[#13]: https://github.com/Jasmine-G-uo/tablequeue/issues/13
+[r5]: https://github.com/Jasmine-G-uo/tablequeue/pull/5#pullrequestreview-6007666108
+[r6]: https://github.com/Jasmine-G-uo/tablequeue/pull/6#pullrequestreview-6007684720
+[r7]: https://github.com/Jasmine-G-uo/tablequeue/pull/7#pullrequestreview-6007880787
+[r8]: https://github.com/Jasmine-G-uo/tablequeue/pull/8#pullrequestreview-6007926787
+[reply5]: https://github.com/Jasmine-G-uo/tablequeue/pull/5#issuecomment-7074290742
+[c-f3c9d66]: https://github.com/Jasmine-G-uo/tablequeue/commit/f3c9d66108a5464c6afc1ec0cdbffa5ea4bb04f9
+[c-5a17001]: https://github.com/Jasmine-G-uo/tablequeue/commit/5a17001002ca43ed1d20aab0676cf94fca075acc
 [m5]: https://github.com/Jasmine-G-uo/tablequeue/commit/8780e98544964aff07cec95f4d46c23d7128ba37
 [m6]: https://github.com/Jasmine-G-uo/tablequeue/commit/865ba78cb605f480d5d54d1069a8344b433aac71
 [m7]: https://github.com/Jasmine-G-uo/tablequeue/commit/52d6428a7c45d5a91df451350e48f86a800f6020
