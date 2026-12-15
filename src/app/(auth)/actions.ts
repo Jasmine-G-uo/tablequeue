@@ -48,7 +48,8 @@ export async function signInAction(_prev: FormState, formData: FormData): Promis
     await signIn("credentials", {
       email,
       password: formData.get("password"),
-      redirectTo: "/queue",
+      // /start sends staff to /staff and guests to their page: only it knows the role (#15).
+      redirectTo: "/start",
     });
   } catch (error) {
     // Any credentials failure, including a lockout, gets the same message (PRD US-01).

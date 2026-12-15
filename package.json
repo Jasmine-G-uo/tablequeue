@@ -16,6 +16,7 @@
     "test:watch": "vitest --project unit",
     "test:mutation": "stryker run",
     "db:migrate": "node --env-file-if-exists=.env.local scripts/migrate.mjs",
+    "db:seed-staff": "node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/seed-staff.mjs",
     "vercel-build": "npm run db:migrate && npm run build"
   },
   "dependencies": {

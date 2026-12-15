@@ -198,7 +198,7 @@ export async function migrate(
  * "neondb_owner"`). It is not a secret, and it names the role that failed.
  * @param {string} text
  */
-function redact(text) {
+export function redact(text) {
   return text
     .replace(/(:\/\/)\S*@/g, "$1[redacted]@")
     .replace(/([?&]user\s*=\s*)[^\s&]*/gi, "$1[redacted]")

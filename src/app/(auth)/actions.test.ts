@@ -46,14 +46,15 @@ describe("A visitor can register with an email and a password; the new account h
   });
 });
 
-// Issue #14 moves the signed-in guest's landing from the /account placeholder to /queue.
+// Issue #14 moves the signed-in guest's landing from the /account placeholder to /queue. Since #15,
+// sign-in lands on /start, which sends a guest on to /queue (src/app/start/page.test.tsx).
 describe("**Access:** A visitor who is not signed in is sent to sign-in (401 for actions), and staff get 403 on guest pages and actions.", () => {
-  it("sends a guest who signs in to the queue page", async () => {
+  it("sends a guest who signs in to the queue page, by way of /start", async () => {
     await signInAction(undefined, form("ann@example.com", "correct-horse"));
 
     expect(signIn).toHaveBeenCalledWith(
       "credentials",
-      expect.objectContaining({ redirectTo: "/queue" }),
+      expect.objectContaining({ redirectTo: "/start" }),
     );
   });
 
@@ -112,5 +113,24 @@ describe("keeping the typed email after a failed submit", () => {
       values: { email: "sam.lee2@example.com" },
     });
     expect(JSON.stringify(state)).not.toContain("wrong-horse");
+  });
+});
+
+// Acceptance criteria from issue #15 (PRD §6.2): staff landed on /forbidden after sign-in, because
+// sign-in went straight to the guest page. /start sends each account to its own page.
+describe("**Access:** A visitor who is not signed in is sent to sign-in (401 for actions), and guests get 403 on the staff page and staff actions.", () => {
+  it("signs in with /start as the landing page, which routes by role", async () => {
+    const redirect = new Error("NEXT_REDIRECT");
+    signIn.mockRejectedValue(redirect);
+
+    await expect(signInAction(undefined, form("host@example.com", "correct-horse"))).rejects.toBe(
+      redirect,
+    );
+
+    expect(signIn).toHaveBeenCalledWith("credentials", {
+      email: "host@example.com",
+      password: "correct-horse",
+      redirectTo: "/start",
+    });
   });
 });
