@@ -16,6 +16,9 @@ export default defineConfig({
         extends: true,
         test: {
           name: "unit",
+          // `npm run test:coverage` runs both projects in one run: unit first, then integration,
+          // so the two projects' bcrypt-heavy tests don't compete for CPU (#17).
+          sequence: { groupOrder: 0 },
           // Domain and server code run in node. Component tests opt in to the DOM with
           // a `// @vitest-environment jsdom` comment at the top of the file.
           environment: "node",
@@ -28,6 +31,7 @@ export default defineConfig({
         extends: true,
         test: {
           name: "integration",
+          sequence: { groupOrder: 1 },
           environment: "node",
           include: ["src/**/*.integration.test.{ts,tsx}", "scripts/**/*.integration.test.ts"],
           // Migrates TEST_DATABASE_URL (from .env.local locally, from the workflow env in CI).
@@ -38,6 +42,7 @@ export default defineConfig({
       },
     ],
     coverage: {
+      // `npm run test:coverage` runs both projects, so this is one report for unit + integration.
       provider: "v8",
       include: ["src/lib/**"],
       exclude: ["src/**/*.test.{ts,tsx}"],
@@ -47,15 +52,19 @@ export default defineConfig({
         // Queue domain (#3): course minimum is 70%; we gate at 90% (docs/claude/testing.md).
         "src/lib/queue/**": { lines: 90, functions: 90, branches: 90, statements: 90 },
         // Auth (issue #2): the files covered by unit tests. config.ts, users.ts, throttle.ts, and
-        // authenticate.ts run against PostgreSQL in the integration project, which is not counted yet.
+        // authenticate.ts run against PostgreSQL in the integration project, counted since #17.
         "src/lib/auth/{validation,password,guards}.ts": {
           lines: 90,
           functions: 90,
           branches: 90,
           statements: 90,
         },
+        // Whole modules on the merged unit + integration report (#17, course minimum 70%). Each glob
+        // is checked on its own files, so the 90% lines for the unit-tested files still apply.
+        "src/lib/auth/**": { lines: 80, functions: 80, branches: 80, statements: 80 },
+        "src/lib/queue-service/**": { lines: 80, functions: 80, branches: 80, statements: 80 },
         // Queue service (#9): the unit-tested files. entries.ts runs against PostgreSQL in the
-        // integration project, which is not counted yet (#17).
+        // integration project, counted since #17.
         "src/lib/queue-service/{service-day,http}.ts": {
           lines: 90,
           functions: 90,
