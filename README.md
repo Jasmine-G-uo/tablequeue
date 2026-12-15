@@ -8,9 +8,9 @@ the host stand "how much longer?", and no party is lost, duplicated, or called t
 ## Links
 
 - **Live app:** <https://tablequeue-ecru.vercel.app/>
-- **Demo video:** VIDEO_URL
-- **Blog post:** BLOG_URL
-- **Slides:** SLIDES_URL
+- **Demo video:** <https://drive.google.com/file/d/10uNBpl5TPVqZFzraB-hO_a69PXzWAQ4W/view?usp=sharing>
+- **Blog post:** <https://dev.to/jasmineguo/building-a-restaurant-waitlist-with-claude-code-rules-reviews-and-real-tests-1b2j>
+- **Slides:** <https://docs.google.com/presentation/d/1cNZ8D4_KPDR7fClnSI_rG5p3QuooH2mv4DqwOw3wUuo/edit?usp=sharing>
 
 ![The guest's phone while waiting, when called, and after being seated, and the staff tablet with number 1 called](docs/img/screens.png)
 
