@@ -258,16 +258,17 @@ with a merge commit.
 | [#36]               | [#38]        | Jiaying   | 12-06  | [approved][r38] 12-09 (C.L.E.A.R.)                                        | 12-09  | [`ba99f3f`][m38] |
 | [#35]               | [#40]        | Jiaying   | 12-06  | [approved][r40] 12-09 (C.L.E.A.R.)                                        | 12-09  | [`aa23460`][m40] |
 | [#16] (follow-ups)  | [#30]        | Jiaying   | 12-05  | [approved][r30] 12-09 (C.L.E.A.R.)                                        | 12-09  | [`80bbd4d`][m30] |
-| [#25]               | [#43]        | Chengling | 12-14  | approved 12-14                                                            | 12-14  | [`54051c4`][m43] |
-| [#15]               | [#41]        | Chengling | 12-14  | approved 12-14                                                            | 12-14  | [`3967998`][m41] |
-| [#17] (part 1)      | [#44]        | Chengling | 12-14  | approved 12-14                                                            | 12-14  | [`01e3f6c`][m44] |
+| [#25]               | [#43]        | Chengling | 12-14  | approved 12-14; [C.L.E.A.R. review][j43] after merge, 12-14               | 12-14  | [`54051c4`][m43] |
+| [#15]               | [#41]        | Chengling | 12-14  | approved 12-14; [C.L.E.A.R. review][j41] after merge, 12-14               | 12-14  | [`3967998`][m41] |
+| [#17] (part 1)      | [#44]        | Chengling | 12-14  | approved 12-14; [C.L.E.A.R. review][j44] after merge, 12-14               | 12-14  | [`01e3f6c`][m44] |
 | [#11] (plan)        | [#32]        | Jiaying   | 12-06  | [approved][r32] 12-09 (C.L.E.A.R.)                                        | 12-14  | [`bf2387e`][m32] |
 | [#17] (part 2, E2E) | [#45]        | Jiaying   | 12-14  | [approved][r45] 12-14 (C.L.E.A.R.)                                        | 12-14  | [`4fd9f9b`][m45] |
 
 Who reviewed what: Chengling's reviews of Jiaying's pull requests used the full C.L.E.A.R. format
-(marked above). Jiaying's approvals of [#27], [#29], [#41], [#43], and [#44] were shorter; each of
-those pull requests carries the automated C.L.E.A.R. review from CI, and [#41] also carries its
-`security-reviewer` result.
+(marked above). Jiaying's approvals of [#27], [#29], [#41], [#43], and [#44] at merge time were
+short; each of those pull requests carries the automated C.L.E.A.R. review from CI, and [#41] also
+carries its `security-reviewer` result. Jiaying followed up with full post-merge C.L.E.A.R. reviews
+of [#41][j41], [#43][j43], and [#44][j44] on 2026-12-14, each with the verdict Approve.
 
 In review: the Sprint 2 records pull request ([#11], this file and `sprint-1.md`).
 
@@ -340,9 +341,11 @@ In review: the Sprint 2 records pull request ([#11], this file and `sprint-1.md`
   the staff seed ran on 2026-12-14; the hand check and the secret-scanning evidence are still open.
 - **One review format for both directions.** Chengling's reviews of Jiaying's pull requests
   ([#23], [#24], [#30]–[#32], [#37]–[#40], [#45]) used the full C.L.E.A.R. format. Jiaying's
-  approvals of Chengling's pull requests ([#27], [#29], [#41], [#43], [#44]) were shorter; each of
-  those carries the automated C.L.E.A.R. review from CI. Using `/review-pr` in both directions would
-  give every pull request the same written record.
+  approvals of Chengling's pull requests ([#27], [#29], [#41], [#43], [#44]) at merge time were
+  short; each of those carries the automated C.L.E.A.R. review from CI, and Jiaying followed up with
+  full post-merge C.L.E.A.R. reviews of [#41][j41], [#43][j43], and [#44][j44] on 2026-12-14. Using
+  `/review-pr` in both directions before merge would give every pull request the same written
+  record at the time it merges.
 
 ### Action items
 
@@ -378,9 +381,10 @@ reason (sharing the day's queue keeps the guest and staff views consistent), and
 You also built a large part of the pipeline: the Vercel and Neon deployment with its fail-closed
 preview guard ([#24], [#30]), the once-per-PR AI review ([#37]), property and mutation tests for the
 queue domain ([#39], [#40]), and the Playwright test and CI job that finished [#17] ([#45]). One
-suggestion: your approvals of my pull requests ([#27], [#29], [#41], [#43], [#44]) were shorter than
-my reviews of yours. Running `/review-pr` on them would give both directions the same checks against
-the acceptance criteria and the same written record.
+suggestion: your approvals of my pull requests ([#27], [#29], [#41], [#43], [#44]) at merge time
+were shorter than my reviews of yours. Your post-merge C.L.E.A.R. reviews of [#41][j41], [#43][j43],
+and [#44][j44] gave them the full checks; running `/review-pr` before merge would give both
+directions the same record at the time each pull request merges.
 
 [#2]: https://github.com/Jasmine-G-uo/tablequeue/issues/2
 [#3]: https://github.com/Jasmine-G-uo/tablequeue/issues/3
@@ -453,3 +457,6 @@ the acceptance criteria and the same written record.
 [r45]: https://github.com/Jasmine-G-uo/tablequeue/pull/45#pullrequestreview-6344512083
 [claim32]: https://github.com/Jasmine-G-uo/tablequeue/pull/32#issuecomment-7568311171
 [c-9ec1a09]: https://github.com/Jasmine-G-uo/tablequeue/commit/9ec1a090af7498cd08430c0dbba12e2fb5989ca0
+[j41]: https://github.com/Jasmine-G-uo/tablequeue/pull/41#issuecomment-7724230547
+[j43]: https://github.com/Jasmine-G-uo/tablequeue/pull/43#issuecomment-7724230953
+[j44]: https://github.com/Jasmine-G-uo/tablequeue/pull/44#issuecomment-7724231403
