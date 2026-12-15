@@ -36,12 +36,12 @@ Vitest · Vercel + Neon
 ## Architecture
 
 ```mermaid
-flowchart LR
+flowchart TB
     guest(["Guest<br/>phone browser"])
     staff(["Staff<br/>tablet browser"])
 
     subgraph vercel["Vercel: one Next.js app"]
-        direction LR
+        direction TB
         subgraph app["src/app (pages, server actions)"]
             authui["auth pages<br/>(auth)/register, sign-in<br/>api/auth (Auth.js)"]
             guestui["guest-ui<br/>(guest)/<br/>join, status, cancel"]
@@ -61,14 +61,14 @@ flowchart LR
     build["Vercel build<br/>db:migrate, then next build"]
 
     guest --> authui
-    guest --> guestui
     staff --> authui
+    guest --> guestui
     staff --> staffui
-    authui --> auth
     guestui --> service
     staffui --> service
+    app --> auth
+    app -->|"getPool()"| db
     service --> domain
-    service --> auth
     service --> db
     auth --> db
     db -->|"DATABASE_URL (pooled)"| neon
