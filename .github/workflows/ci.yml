@@ -143,7 +143,9 @@ jobs:
     env:
       # next start runs outside Vercel, so Auth.js must be told to trust the host.
       AUTH_TRUST_HOST: "true"
-      # Throwaway staff account for this job only — never real credentials.
+      # Throwaway staff account for this job only — never real credentials. A failed run uploads
+      # Playwright traces, which record typed values and cookies, so this job must never use
+      # secrets.*.
       STAFF_EMAIL: staff-e2e@example.com
       STAFF_PASSWORD: ci-only-staff-password
     steps:
@@ -164,3 +166,4 @@ jobs:
             playwright-report/
             test-results/
           if-no-files-found: ignore
+          retention-days: 7

@@ -118,10 +118,21 @@ thresholds are in `vitest.config.mts`: 90% for the queue domain and the unit-tes
 queue-service files, 80% for auth and queue-service as whole modules. Testing rules:
 [docs/claude/testing.md](docs/claude/testing.md).
 
-The end-to-end test (`e2e/`) starts the built app with `next start` on `localhost:3100` and uses
-the database in `DATABASE_URL`, which must be migrated and seeded with the staff account in
-`STAFF_EMAIL` / `STAFF_PASSWORD`. Give it a database of its own: it expects an empty queue for
-today. Install the browser once with `npx playwright install chromium`.
+The end-to-end test (`e2e/`) starts the built app with `next start` on `localhost:3100`. Give it a
+database of its own (it expects no other party waiting today, so not the dev database) and export
+the variables in the shell: Playwright does not read `.env.local`, and shell values win over it
+for `next start` and the scripts.
+
+```bash
+npx playwright install chromium   # once
+docker exec <db container> psql -U tablequeue -d tablequeue -c "CREATE DATABASE tablequeue_e2e"
+export DATABASE_URL=postgres://tablequeue:tablequeue@localhost:5433/tablequeue_e2e
+export STAFF_EMAIL=staff-e2e@example.com STAFF_PASSWORD=<8+ characters>
+npm run db:migrate && npm run db:seed-staff && npm run build && npm run test:e2e
+```
+
+`AUTH_SECRET`, `RESTAURANT_TIME_ZONE`, and `AUTH_TRUST_HOST` come from `.env.local`. CI does the
+same in the "E2E (Playwright)" job.
 
 ## Scripts
 
