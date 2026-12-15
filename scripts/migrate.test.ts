@@ -1,6 +1,6 @@
 import { inspect } from "node:util";
 import { describe, expect, it } from "vitest";
-import { migrationTarget } from "./migrate.mjs";
+import { MIGRATION_LOCK_TIMEOUT_MS, main, migrate, migrationTarget } from "./migrate.mjs";
 
 const LOCAL = "postgres://tablequeue:tablequeue@localhost:5433/tablequeue";
 const PROD_DIRECT = "postgresql://owner:s3cret-pw@ep-prod-123.us-east-1.aws.neon.tech/neondb";
@@ -339,5 +339,148 @@ describe("migrationTarget: a URL that does not parse is refused without its valu
       expect(error).not.toHaveProperty("input");
       expect(inspect(error)).not.toContain("s3cret-pw");
     }
+  });
+});
+
+describe("Migration gives up with a clear error when another session holds the migration lock longer than the bound (default 60 s).", () => {
+  // Nothing listens on port 1, so a run that tries to connect fails with ECONNREFUSED instead.
+  const UNREACHABLE = "postgres://tablequeue:unused@127.0.0.1:1/none";
+
+  it("waits at most 60 s for the migration lock by default", () => {
+    expect(MIGRATION_LOCK_TIMEOUT_MS).toBe(60_000);
+  });
+
+  it.each([0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY, "200", 2147483648])(
+    "refuses a lock bound of %o before connecting (0 would mean no bound)",
+    async (lockTimeoutMs) => {
+      await expect(
+        migrate(UNREACHABLE, { log: () => {}, lockTimeoutMs: lockTimeoutMs as number }),
+      ).rejects.toThrow(
+        /lockTimeoutMs must be a whole number of milliseconds from 1 to 2147483647/,
+      );
+    },
+  );
+});
+
+describe("main: errors the migrate CLI prints to the build log", () => {
+  const EXAMPLE_HOST = "ep-example-123.us-east-1.aws.neon.tech";
+
+  /** Runs the CLI with a migration that fails with `message`; returns what it printed. */
+  async function printedFor(message: string): Promise<{ code: number; output: string }> {
+    const lines: string[] = [];
+    const code = await main(
+      { DATABASE_URL: LOCAL },
+      {
+        run: async () => {
+          throw new Error(message);
+        },
+        log: () => {},
+        error: (line) => lines.push(line),
+      },
+    );
+    return { code, output: lines.join("\n") };
+  }
+
+  it("returns 0 and logs the target when the run succeeds", async () => {
+    const logged: string[] = [];
+    const printed: string[] = [];
+    const code = await main(
+      { DATABASE_URL: LOCAL },
+      {
+        run: async () => {},
+        log: (line) => logged.push(line),
+        error: (line) => printed.push(line),
+      },
+    );
+    expect(code).toBe(0);
+    expect(logged).toEqual(["migrating localhost (local)"]);
+    expect(printed).toEqual([]);
+  });
+
+  it("A failed run's error is printed without the user or password of any connection URL.", async () => {
+    const messages = [
+      `connect failed for postgresql://owner:s3cret-pw@${EXAMPLE_HOST}/neondb`,
+      `two URLs: postgresql://owner:s3cret-pw@${EXAMPLE_HOST}/neondb postgres://owner:s3cret-pw@${EXAMPLE_HOST}:5432/other`,
+      `no user: postgres://:s3cret-pw@${EXAMPLE_HOST}/neondb`,
+      `unencoded: postgres://owner:s3cret-pw/with:colon@${EXAMPLE_HOST}/neondb`,
+      `query string: postgresql://${EXAMPLE_HOST}/neondb?user=owner&password=s3cret-pw`,
+      `no letter in the last 32 before ://: a${"1".repeat(32)}://owner:s3cret-pw@${EXAMPLE_HOST}/db`,
+      `long scheme: postgresql+${"1".repeat(31)}://owner:s3cret-pw@${EXAMPLE_HOST}/neondb`,
+    ];
+    for (const message of messages) {
+      const { code, output } = await printedFor(message);
+      expect(code).toBe(1);
+      expect(output).not.toMatch(/s3cret-pw|owner/);
+      expect(output).toContain(EXAMPLE_HOST);
+    }
+  });
+  it("A failed run's error is printed without the value of any password=… pair.", async () => {
+    // [message, parts that must survive]
+    const cases: [string, string[]][] = [
+      [
+        "connect failed: host=ep-example password=s3cret-pw dbname=neondb",
+        ["host=ep-example", "dbname=neondb"],
+      ],
+      ["connect failed: password = 's3cret pw' user=example", ["user=example"]],
+      ["the shell had PGPASSWORD=s3cret-pw set", ["PGPASSWORD=", " set"]],
+      ["libpq form: password=s3cret&pw host=example", ["host=example"]],
+      ['double quotes: password="s3cret-a s3cret-b" host=example', ["host=example"]],
+      ["cut off mid-value: password='s3cret-a s3cret-b", []],
+      ["libpq doubled quote: password='s3cret-a''s3cret-b' host=example", ["host=example"]],
+      ["backslash, then doubled: password='s3cret-a\\\\''s3cret-b' host=example", ["host=example"]],
+      ["cut off after a doubled quote: password='s3cret-a''s3cret-b", []],
+      ["empty value: password='' host=example", ["host=example"]],
+      [`long, cut off: password='${"''".repeat(50_000)}s3cret-b`, []],
+      [
+        `query string: postgresql://${EXAMPLE_HOST}/neondb?sslmode=require&password=s3cret-pw&x=1`,
+        [EXAMPLE_HOST, "sslmode=require", "&x=1"],
+      ],
+    ];
+    for (const [message, kept] of cases) {
+      const { code, output } = await printedFor(message);
+      expect(code).toBe(1);
+      expect(output).not.toMatch(/s3cret/);
+      expect(output).toContain("[redacted]");
+      for (const part of kept) expect(output).toContain(part);
+    }
+  });
+  it("An error without credentials is printed unchanged.", async () => {
+    // Look-alikes of every redaction rule: an @ without ://, key=value pairs that are not a
+    // password, and a word that starts with "password" but is not followed by =.
+    const message =
+      'migration 003_example.sql failed: column "password_hash" does not exist ' +
+      "(owner@example.com, sslmode=require)";
+    const { code, output } = await printedFor(message);
+    expect(code).toBe(1);
+    expect(output).toBe(message);
+  });
+  it("redacts a long message in linear time, with the same output as before", async () => {
+    // A long prefix before the scheme stays in the output; only the userinfo is redacted.
+    const longScheme = `${"x".repeat(40)}postgresql://owner:s3cret-pw@${EXAMPLE_HOST}/neondb`;
+    expect((await printedFor(longScheme)).output).toBe(
+      `${"x".repeat(40)}postgresql://[redacted]@${EXAMPLE_HOST}/neondb`,
+    );
+
+    // ~200 KB without whitespace or "://": the userinfo rule must not rescan it from every start.
+    const letters = "a".repeat(200_000);
+    const message = `${letters} postgresql://owner:s3cret-pw@${EXAMPLE_HOST}/neondb`;
+    const started = performance.now();
+    const { output } = await printedFor(message);
+    const elapsedMs = performance.now() - started;
+    expect(output).toBe(`${letters} postgresql://[redacted]@${EXAMPLE_HOST}/neondb`);
+    expect(elapsedMs).toBeLessThan(200);
+  }, 120_000);
+  it("keeps a role name in a server message, without the password", async () => {
+    // A role name is not a secret and tells the reader which role failed (AD-9).
+    const serverMessage = 'password authentication failed for user "neondb_owner"';
+    expect((await printedFor(serverMessage)).output).toBe(serverMessage);
+
+    const { code, output } = await printedFor(
+      `connect to postgresql://neondb_owner:s3cret-pw@${EXAMPLE_HOST}/neondb failed: ${serverMessage}`,
+    );
+    expect(code).toBe(1);
+    expect(output).toBe(
+      `connect to postgresql://[redacted]@${EXAMPLE_HOST}/neondb failed: ${serverMessage}`,
+    );
   });
 });

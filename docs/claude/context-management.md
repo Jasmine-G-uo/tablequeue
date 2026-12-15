@@ -17,7 +17,8 @@ less precise. These rules keep each session focused.
   `docs/claude/*.md` as soon as they are made, so `/clear` never loses them.
 - `CLAUDE.md` stays short and `@import`s the detailed files, so every session starts with the
   same rules without one huge file.
-- Claude Code's auto-memory keeps cross-session facts about the project and team preferences.
+- Claude Code's auto-memory keeps one person's cross-session working context; what belongs there
+  and what belongs in these files is in [memory.md](memory.md).
 
 ## Habits
 

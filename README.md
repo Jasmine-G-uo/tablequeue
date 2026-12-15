@@ -130,8 +130,12 @@ queue-service files, 80% for auth and queue-service as whole modules. Testing ru
 | `npm run test:watch`       | Unit tests in watch mode                                                      |
 | `npm run test:integration` | Integration tests against PostgreSQL (Vitest `integration` project)           |
 | `npm run test:coverage`    | Unit + integration tests with one v8 coverage report over `src/lib` and gates |
+| `npm run test:mutation`    | Stryker mutation testing of `src/lib/queue` (break 95)                        |
 | `npm run db:migrate`       | Apply `db/migrations` to `DATABASE_URL` (reads `.env.local`)                  |
 | `npm run vercel-build`     | What Vercel runs: `db:migrate`, then `build`                                  |
+
+Mutation score: 97.50 (156 of 160 mutants killed; the 4 survivors are equivalent). Details and
+equivalent mutants: [docs/mutation-report.md](docs/mutation-report.md).
 
 ## Deployment
 
@@ -148,6 +152,8 @@ migration fails the deploy. Details: [docs/plans/16-deploy.md](docs/plans/16-dep
   [docs/plan.md](docs/plan.md)
 - Team workflow, TDD rules, and security rules: [docs/claude/](docs/claude/) (imported by
   [CLAUDE.md](CLAUDE.md))
+- How AI agents were directed (decision log and session logs):
+  [docs/process/ai-collaboration-jasmine-g-uo.md](docs/process/ai-collaboration-jasmine-g-uo.md)
 - Every change starts from a GitHub issue, gets a plan in [docs/plans/](docs/plans/), is built
   test-first on its own branch, and merges after green CI and the partner's review.
 - CI (GitHub Actions) runs on every pull request: ESLint and Prettier, typecheck, unit and
