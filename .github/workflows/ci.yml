@@ -120,3 +120,50 @@ jobs:
         with: { node-version-file: .nvmrc, cache: npm }
       - run: npm ci
       - run: npm audit --audit-level=high
+
+  # The guest and staff flow in a real browser (#17): the built app (next start) against a fresh
+  # PostgreSQL with the migrations and the staff seed. Not a required check yet (owner's setting).
+  e2e:
+    name: E2E (Playwright)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: tablequeue
+          POSTGRES_PASSWORD: tablequeue
+          POSTGRES_DB: tablequeue_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U tablequeue"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      # next start runs outside Vercel, so Auth.js must be told to trust the host.
+      AUTH_TRUST_HOST: "true"
+      # Throwaway staff account for this job only — never real credentials. A failed run uploads
+      # Playwright traces, which record typed values and cookies, so this job must never use
+      # secrets.*.
+      STAFF_EMAIL: staff-e2e@example.com
+      STAFF_PASSWORD: ci-only-staff-password
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version-file: .nvmrc, cache: npm }
+      - run: npm ci
+      - run: npm run db:migrate
+      - run: npm run db:seed-staff
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report
+          path: |
+            playwright-report/
+            test-results/
+          if-no-files-found: ignore
+          retention-days: 7

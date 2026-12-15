@@ -15,6 +15,7 @@
     "test:coverage": "vitest run --coverage --passWithNoTests",
     "test:watch": "vitest --project unit",
     "test:mutation": "stryker run",
+    "test:e2e": "playwright test",
     "db:migrate": "node --env-file-if-exists=.env.local scripts/migrate.mjs",
     "db:seed-staff": "node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/seed-staff.mjs",
     "vercel-build": "npm run db:migrate && npm run build"
@@ -29,6 +30,7 @@
     "server-only": "^0.0.1"
   },
   "devDependencies": {
+    "@playwright/test": "1.65.2",
     "@stryker-mutator/core": "10.1.1",
     "@stryker-mutator/vitest-runner": "10.1.1",
     "@tailwindcss/turbopack": "4.3.3",

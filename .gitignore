@@ -51,3 +51,8 @@ next-env.d.ts
 
 # Playwright MCP output (docs/claude/mcp.md)
 .playwright-mcp/
+
+# Playwright test output (#17)
+/test-results/
+/playwright-report/
+/blob-report/

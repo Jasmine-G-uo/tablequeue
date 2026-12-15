@@ -17,6 +17,10 @@ const eslintConfig = defineConfig([
     "coverage/**",
     // Stryker sandbox copies (#35), in case an interrupted run leaves one behind.
     ".stryker-tmp/**",
+    // Playwright output (#17).
+    "test-results/**",
+    "playwright-report/**",
+    "blob-report/**",
   ]),
 ]);
 
