@@ -11,7 +11,7 @@ const baseURL = "http://localhost:3100";
 
 export default defineConfig({
   testDir: "e2e",
-  // Two 15 s waits on the guest page's 5 s poller plus two bcrypt sign-ups.
+  // Two 15 s waits on the guest page's 5 s poller plus a bcrypt registration and a bcrypt sign-in.
   timeout: 60_000,
   fullyParallel: false,
   workers: 1,
