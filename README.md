@@ -47,7 +47,7 @@ flowchart LR
 
     neon[("Neon PostgreSQL<br/>production branch,<br/>one preview branch per PR")]
     repo(["GitHub repository"])
-    ci["GitHub Actions CI<br/>lint, typecheck, tests + coverage,<br/>build, audit"]
+    ci["GitHub Actions CI<br/>lint, typecheck, tests + coverage,<br/>build, audit, E2E"]
     build["Vercel build<br/>db:migrate, then next build"]
 
     guest --> authui
@@ -91,6 +91,7 @@ npm ci
 docker compose up -d          # PostgreSQL 17 on localhost:5433, plus a tablequeue_test database
 cp .env.example .env.local    # then set AUTH_SECRET: openssl rand -base64 32
 npm run db:migrate            # applies db/migrations to DATABASE_URL
+npm run db:seed-staff         # staff account from STAFF_EMAIL / STAFF_PASSWORD in .env.local
 npm run dev                   # http://localhost:3000
 ```
 
@@ -99,7 +100,8 @@ npm run dev                   # http://localhost:3000
   `AUTH_SECRET` needs a value. Never commit `.env.local`.
 - The database listens on host port **5433**, so it does not clash with a PostgreSQL already
   on port 5432. `docker compose down` stops it; `docker compose down -v` also deletes its data.
-- Register at `/register` to use the guest side.
+- Register at `/register` to use the guest side. Sign in at `/sign-in` with the seeded staff
+  account to run the queue at `/staff`.
 
 ### Tests
 
@@ -107,6 +109,7 @@ npm run dev                   # http://localhost:3000
 npm test                  # unit project (no database)
 npm run test:integration  # integration project, against TEST_DATABASE_URL
 npm run test:coverage     # both projects, one coverage report, fails below the thresholds
+npm run build && npm run test:e2e   # Playwright: guest joins, staff calls and seats, guest sees it
 ```
 
 Integration tests migrate the test database themselves and truncate its tables between tests, so
@@ -114,6 +117,11 @@ never point `TEST_DATABASE_URL` at data you want to keep. Coverage counts `src/l
 thresholds are in `vitest.config.mts`: 90% for the queue domain and the unit-tested auth and
 queue-service files, 80% for auth and queue-service as whole modules. Testing rules:
 [docs/claude/testing.md](docs/claude/testing.md).
+
+The end-to-end test (`e2e/`) starts the built app with `next start` on `localhost:3100` and uses
+the database in `DATABASE_URL`, which must be migrated and seeded with the staff account in
+`STAFF_EMAIL` / `STAFF_PASSWORD`. Give it a database of its own: it expects an empty queue for
+today. Install the browser once with `npx playwright install chromium`.
 
 ## Scripts
 
@@ -131,7 +139,9 @@ queue-service files, 80% for auth and queue-service as whole modules. Testing ru
 | `npm run test:integration` | Integration tests against PostgreSQL (Vitest `integration` project)           |
 | `npm run test:coverage`    | Unit + integration tests with one v8 coverage report over `src/lib` and gates |
 | `npm run test:mutation`    | Stryker mutation testing of `src/lib/queue` (break 95)                        |
+| `npm run test:e2e`         | Playwright guest and staff flow against the built app (`next start`)          |
 | `npm run db:migrate`       | Apply `db/migrations` to `DATABASE_URL` (reads `.env.local`)                  |
+| `npm run db:seed-staff`    | Create or update the staff account from `STAFF_EMAIL` / `STAFF_PASSWORD`      |
 | `npm run vercel-build`     | What Vercel runs: `db:migrate`, then `build`                                  |
 
 Mutation score: 97.50 (156 of 160 mutants killed; the 4 survivors are equivalent). Details and
@@ -158,4 +168,5 @@ migration fails the deploy. Details: [docs/plans/16-deploy.md](docs/plans/16-dep
   test-first on its own branch, and merges after green CI and the partner's review.
 - CI (GitHub Actions) runs on every pull request: ESLint and Prettier, typecheck, unit and
   integration tests with one coverage report and its thresholds (against a PostgreSQL service),
-  the integration tests on their own, the production build, and `npm audit`.
+  the integration tests on their own, the production build, `npm audit`, and the Playwright
+  end-to-end test against the built app.

@@ -26,11 +26,11 @@ make it pass, and never mark a criterion done without a test that proves it.
 
 ## Test pyramid
 
-| Level       | Tool                         | Scope                                                                          |
-| ----------- | ---------------------------- | ------------------------------------------------------------------------------ |
-| Unit        | Vitest `unit` project (node) | Domain rules, validation, auth helpers, components (jsdom opt-in)              |
-| Integration | Vitest `integration` project | Migrations, auth flows, queue-service against real PostgreSQL, race conditions |
-| E2E         | Playwright (later sprint)    | Guest and staff happy paths in a browser                                       |
+| Level       | Tool                         | Scope                                                                                                                      |
+| ----------- | ---------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| Unit        | Vitest `unit` project (node) | Domain rules, validation, auth helpers, components (jsdom opt-in)                                                          |
+| Integration | Vitest `integration` project | Migrations, auth flows, queue-service against real PostgreSQL, race conditions                                             |
+| E2E         | Playwright (`e2e/`, #17)     | Guest joins, staff calls and seats, guest sees the outcome; `npm run test:e2e` on the built app, CI job "E2E (Playwright)" |
 
 ## Rules for good tests
 

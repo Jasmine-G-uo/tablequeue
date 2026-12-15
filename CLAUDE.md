@@ -35,6 +35,7 @@ npm run typecheck          # next typegen && tsc --noEmit (typegen must run firs
 npm test                   # Vitest "unit" project
 npm run test:integration   # Vitest "integration" project (real PostgreSQL)
 npm run test:coverage      # unit + integration, one v8 report over src/lib/** (needs the test database)
+npm run test:e2e           # Playwright guest + staff flow on the built app (build, migrate, seed-staff first)
 npx vitest run --project unit src/lib/queue/queue.test.ts   # one file
 npx vitest run --project unit -t "name of the test"         # one test
 ```
