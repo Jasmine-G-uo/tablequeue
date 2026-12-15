@@ -907,3 +907,11 @@ the outputs are saved outside the repository, next to the main checkout, in
   the original userinfo rule redacted that `(:\/\/)\S*@` misses. Taken: the evidence location is
   stated above, and an unencoded `@` in a query-string password joins F2's "Not covered" list
   (it printed the same at `1008262`).
+
+### Secret-scanning evidence (final submission, 2026-12-14)
+
+The screenshot in the owner's step 3 was replaced by API evidence. `docs/claude/security.md` now
+records the output of `gh api repos/Jasmine-G-uo/tablequeue --jq .security_and_analysis`, which
+shows `secret_scanning` and `secret_scanning_push_protection` both `enabled`, with the date and
+the command. It is the evidence for criterion 7 in place of the image; the owner decides whether
+it closes that criterion.

@@ -47,9 +47,25 @@ rejected before it reaches GitHub. That is our equivalent of a pre-commit secret
 covers every contributor and tool, including Claude Code. Bypassing a block needs a stated reason
 and is visible to the owner.
 
-![Secret scanning and push protection enabled](img/secret-scanning.png)
+Evidence, checked on 2026-12-14 with the GitHub API (read-only; it prints settings, never a
+secret):
 
-<!-- Screenshot pending: the owner adds docs/claude/img/secret-scanning.png. -->
+```bash
+gh api repos/Jasmine-G-uo/tablequeue --jq .security_and_analysis
+```
+
+```json
+{
+  "dependabot_security_updates": { "status": "disabled" },
+  "secret_scanning": { "status": "enabled" },
+  "secret_scanning_non_provider_patterns": { "status": "disabled" },
+  "secret_scanning_push_protection": { "status": "enabled" },
+  "secret_scanning_validity_checks": { "status": "disabled" }
+}
+```
+
+`secret_scanning` and `secret_scanning_push_protection` are the two settings this gate relies on.
+Vulnerable dependencies are caught by `npm audit` in CI (A06).
 
 It only detects known patterns. A random `AUTH_SECRET` or a hand-built `postgres://` URL may not
 match, so the other layers still apply: `.env*` is git-ignored, Claude cannot read env files,

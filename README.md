@@ -5,7 +5,17 @@ parties are ahead of them, and cancel if their plans change. Staff see the waiti
 arrival order on one screen, call the next party, and mark it seated or skipped. Nobody has to ask
 the host stand "how much longer?", and no party is lost, duplicated, or called twice.
 
-**Live:** <https://tablequeue-ecru.vercel.app/>
+## Links
+
+- **Live app:** <https://tablequeue-ecru.vercel.app/>
+- **Demo video:** <https://drive.google.com/file/d/10uNBpl5TPVqZFzraB-hO_a69PXzWAQ4W/view?usp=sharing>
+- **Blog post:** <https://dev.to/jasmineguo/building-a-restaurant-waitlist-with-claude-code-rules-reviews-and-real-tests-1b2j>
+- **Slides:** <https://docs.google.com/presentation/d/1cNZ8D4_KPDR7fClnSI_rG5p3QuooH2mv4DqwOw3wUuo/edit?usp=sharing>
+
+![The guest's phone while waiting, when called, and after being seated, and the staff tablet with number 1 called](docs/img/screens.png)
+
+_Guest screens (waiting, called, seated) and the staff screen, from a local production build with
+demo data._
 
 **Stack:** Next.js 16 (App Router) · TypeScript · Tailwind CSS 4 · PostgreSQL · Auth.js ·
 Vitest · Vercel + Neon
@@ -14,8 +24,8 @@ Vitest · Vercel + Neon
 
 - **Guests** register with an email and password (every sign-up is a guest), join with a party
   size from 1 to 20, and get the day's next queue number. The status page shows the number, the
-  parties ahead, and the status, refreshes at least every 10 seconds, and announces "called" to
-  screen readers. A guest can leave the queue while waiting or called.
+  parties ahead, and the status, refreshes every 5 seconds, and announces "called" to screen
+  readers. A guest can leave the queue while waiting or called.
 - **Staff** accounts come from a seed script, never from sign-up. The staff page lists today's
   waiting and called parties by queue number; staff call the next party, then seat or skip it.
 - **Rules** (full spec in [docs/PRD.md](docs/PRD.md)): one restaurant per deployment, one active
@@ -26,12 +36,12 @@ Vitest · Vercel + Neon
 ## Architecture
 
 ```mermaid
-flowchart LR
+flowchart TB
     guest(["Guest<br/>phone browser"])
     staff(["Staff<br/>tablet browser"])
 
     subgraph vercel["Vercel: one Next.js app"]
-        direction LR
+        direction TB
         subgraph app["src/app (pages, server actions)"]
             authui["auth pages<br/>(auth)/register, sign-in<br/>api/auth (Auth.js)"]
             guestui["guest-ui<br/>(guest)/<br/>join, status, cancel"]
@@ -51,14 +61,14 @@ flowchart LR
     build["Vercel build<br/>db:migrate, then next build"]
 
     guest --> authui
-    guest --> guestui
     staff --> authui
+    guest --> guestui
     staff --> staffui
-    authui --> auth
     guestui --> service
     staffui --> service
+    app --> auth
+    app -->|"getPool()"| db
     service --> domain
-    service --> auth
     service --> db
     auth --> db
     db -->|"DATABASE_URL (pooled)"| neon
@@ -181,3 +191,9 @@ migration fails the deploy. Details: [docs/plans/16-deploy.md](docs/plans/16-dep
   integration tests with one coverage report and its thresholds (against a PostgreSQL service),
   the integration tests on their own, the production build, `npm audit`, and the Playwright
   end-to-end test against the built app.
+
+## Team and license
+
+Built by Jiaying ([@Jasmine-G-uo](https://github.com/Jasmine-G-uo)) and Chengling
+([@char-lv](https://github.com/char-lv)) for CS6983 AI Coding, Project 3, at Northeastern
+University. Released under the [MIT License](LICENSE).
